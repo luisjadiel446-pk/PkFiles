@@ -90,7 +90,7 @@ class MainActivity : Activity() {
         page.addView(heading)
         search = EditText(this).apply {
             hint = "Buscar en esta carpeta y subcarpetas"
-            singleLine = true
+            setSingleLine(true)
             textSize = 15f
             setPadding(dp(14), 0, dp(14), 0)
             setBackgroundColor(Color.WHITE)
