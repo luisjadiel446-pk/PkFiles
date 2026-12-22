@@ -1,0 +1,25 @@
+package com.luisjadiel.pkfiles.ui
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.luisjadiel.pkfiles.data.SettingsStore
+import com.luisjadiel.pkfiles.data.ThemeMode
+import com.luisjadiel.pkfiles.data.ViewMode
+
+/** Envuelve SettingsStore con estado de Compose para que la interfaz se actualice al cambiar un ajuste. */
+class SettingsHolder(private val store: SettingsStore) {
+    var themeMode by mutableStateOf(store.themeMode)
+        private set
+    var viewMode by mutableStateOf(store.viewMode)
+        private set
+    var showHidden by mutableStateOf(store.showHidden)
+        private set
+    var trashRetentionDays by mutableStateOf(store.trashRetentionDays)
+        private set
+
+    fun updateTheme(value: ThemeMode) { store.themeMode = value; themeMode = value }
+    fun updateViewMode(value: ViewMode) { store.viewMode = value; viewMode = value }
+    fun updateShowHidden(value: Boolean) { store.showHidden = value; showHidden = value }
+    fun updateTrashDays(value: Int) { store.trashRetentionDays = value; trashRetentionDays = store.trashRetentionDays }
+}
