@@ -1,6 +1,17 @@
 # PkFiles
 
-Explorador de archivos nativo para Android, en español. Permite navegar por el almacenamiento compartido, buscar nombres en subcarpetas, crear carpetas, abrir y compartir archivos, copiarlos, moverlos, renombrarlos y borrarlos con confirmación.
+Explorador de archivos nativo para Android, en español, con diseño moderno (Jetpack Compose y Material 3, tema claro y oscuro).
+
+## Qué puede hacer
+
+- **Inicio:** buscador con voz, tarjeta de almacenamiento (fotos, videos, audio, documentos, sistema y libre), ocho categorías rápidas y carpetas principales.
+- **Explorador de carpetas:** ruta tocable, vista de lista o cuadrícula, miniaturas de fotos y videos, búsqueda en subcarpetas que se puede cancelar, archivos ocultos opcionales.
+- **Selección múltiple:** copiar, mover, compartir, comprimir y enviar a la papelera varios elementos a la vez.
+- **Seguridad de los datos:** borrar envía a una papelera propia (se vacía sola tras 7, 15, 30 o 60 días), botón *Deshacer* tras borrar, copiar o mover, y aviso cuando un nombre ya existe (conservar ambos, reemplazar u omitir).
+- **Operaciones en segundo plano:** copias, movimientos y ZIP con progreso, notificación y botón de cancelar. Cancelar no deja archivos a medias.
+- **ZIP:** comprimir y extraer, con protección contra rutas maliciosas dentro del archivo.
+- **Limpieza:** archivos grandes, duplicados (por contenido), carpetas vacías e instaladores APK. Todo pasa primero por la papelera.
+- **Recientes, favoritos, propiedades y archivos de texto nuevos.**
 
 ## Acceso
 
@@ -14,4 +25,11 @@ Requisitos: JDK 17, Android SDK Platform 35, Build Tools 35.0.0 y Android Gradle
 ./gradlew :app:testDebugUnitTest :app:assembleDebug
 ```
 
-La APK de depuración se genera en `app/build/outputs/apk/debug/app-debug.apk`. No está firmada para distribución en Play Store.
+La APK de depuración se genera en `app/build/outputs/apk/debug/app-debug.apk`. No está firmada para distribución en Play Store. El workflow de GitHub (`.github/workflows/android.yml`) hace lo mismo en cada push.
+
+## Estructura
+
+- `data/`: lógica de archivos en Kotlin puro (repositorio, ZIP, papelera, limpieza, estadísticas, deshacer). Es lo que cubren las pruebas unitarias.
+- `browser/`: controlador del explorador (también en Kotlin puro y con pruebas).
+- `ops/`: operaciones largas con progreso y servicio en primer plano.
+- `ui/`: pantallas de Compose.
