@@ -21,7 +21,9 @@ enum class FileCategory(val label: String) {
             listOf("zip", "rar", "7z", "tar", "gz").forEach { put(it, ARCHIVES) }
         }
 
+        fun ofExtension(extension: String): FileCategory = byExtension[extension.lowercase()] ?: OTHER
+
         fun of(file: File): FileCategory =
-            if (file.isDirectory) OTHER else byExtension[file.extension.lowercase()] ?: OTHER
+            if (file.isDirectory) OTHER else ofExtension(file.extension)
     }
 }

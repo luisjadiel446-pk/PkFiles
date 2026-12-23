@@ -10,18 +10,11 @@ data class StorageBreakdown(
 )
 
 object StorageStats {
-    fun compute(root: File, totalBytes: Long, freeBytes: Long, isCancelled: () -> Boolean = { false }): StorageBreakdown {
-        val sums = HashMap<FileCategory, Long>()
-        fun walk(dir: File) {
-            val children = dir.listFiles() ?: return
-            for (child in children) {
-                if (isCancelled()) return
-                if (child.name == FileRepository.TRASH_DIR_NAME || FileRepository.isSymlink(child)) continue
-                if (child.isDirectory) walk(child)
-                else sums.merge(FileCategory.of(child), child.length(), Long::plus)
-            }
-        }
-        walk(root)
+    fun compute(root: File, totalBytes: Long, freeBytes: Long, isCancelled: () -> Boolean = { false }): StorageBreakdown =
+        from(FileIndex.scan(root, isCancelled), totalBytes, freeBytes)
+
+    fun from(index: List<IndexedFile>, totalBytes: Long, freeBytes: Long): StorageBreakdown {
+        val sums = FileIndex.bytesByCategory(index)
         val used = (totalBytes - freeBytes).coerceAtLeast(0)
         val system = (used - sums.values.sum()).coerceAtLeast(0)
         return StorageBreakdown(sums, system, freeBytes, totalBytes)

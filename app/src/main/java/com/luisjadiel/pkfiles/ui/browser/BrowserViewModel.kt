@@ -11,6 +11,7 @@ class BrowserViewModel(app: PkFilesApp, start: File, initialQuery: String) : Vie
     val controller = BrowserController(
         root = app.root, files = app.files, trash = app.trash, undo = app.undo, zip = app.zip,
         ops = app.ops, favorites = app.favorites, settings = app.settings,
-        scope = viewModelScope, startPath = start
+        scope = viewModelScope, startPath = start,
+        cache = app.listings, onChanged = app.index::refresh
     ).also { if (initialQuery.isNotBlank()) it.search(initialQuery) else it.reload() }
 }
