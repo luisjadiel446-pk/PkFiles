@@ -4,4 +4,5 @@
     <root-path name="removable" path="storage/" />
     <cache-path name="zip_previews" path="zip/" />
     <cache-path name="incoming" path="incoming/" />
+    <cache-path name="restricted" path="restricted/" />
 </paths>
