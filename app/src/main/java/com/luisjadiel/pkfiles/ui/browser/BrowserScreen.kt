@@ -65,6 +65,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.luisjadiel.pkfiles.data.RestrictedPaths
 import com.luisjadiel.pkfiles.PkFilesApp
 import com.luisjadiel.pkfiles.data.EntrySorter
 import com.luisjadiel.pkfiles.data.FileEntry
@@ -101,7 +102,8 @@ fun BrowserScreen(
     initialQuery: String,
     settings: SettingsHolder,
     onExit: () -> Unit,
-    onOpenFile: (File) -> Unit
+    onOpenFile: (File) -> Unit,
+    onOpenRestricted: (String) -> Unit
 ) {
     val start = remember(startPath) { if (startPath.isBlank()) app.root else File(startPath) }
     val vm: BrowserViewModel = viewModel(
@@ -221,6 +223,7 @@ fun BrowserScreen(
             val onClickEntry: (FileEntry) -> Unit = { entry ->
                 when {
                     selecting -> c.toggleSelect(entry.file)
+                    entry.isDirectory && RestrictedPaths.isAllowed(entry.file.path) -> onOpenRestricted(entry.file.path)
                     entry.isDirectory -> c.open(entry.file)
                     else -> onOpenFile(entry.file)
                 }

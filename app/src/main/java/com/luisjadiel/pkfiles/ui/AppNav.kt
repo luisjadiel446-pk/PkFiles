@@ -40,6 +40,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.luisjadiel.pkfiles.PkFilesApp
+import com.luisjadiel.pkfiles.data.RestrictedPaths
 import com.luisjadiel.pkfiles.data.ViewerKind
 import com.luisjadiel.pkfiles.ui.browser.BrowserScreen
 import com.luisjadiel.pkfiles.ui.categories.CategoriesScreen
@@ -78,8 +79,14 @@ fun AppNav(app: PkFilesApp, settings: SettingsHolder, openRequest: String? = nul
         )
     }
 
+    fun openRestricted(path: String) {
+        nav.navigate("restricted?path=${Uri.encode(path)}")
+    }
+
     fun openBrowser(path: String, query: String = "") {
-        nav.navigate("browser?path=${Uri.encode(path)}&q=${Uri.encode(query)}")
+        // Android/data y obb no se pueden leer de la forma normal.
+        if (query.isEmpty() && RestrictedPaths.isAllowed(path)) openRestricted(path)
+        else nav.navigate("browser?path=${Uri.encode(path)}&q=${Uri.encode(query)}")
     }
 
     // Imágenes, video, audio, texto, código y ZIP se abren dentro de la app.
@@ -140,6 +147,7 @@ fun AppNav(app: PkFilesApp, settings: SettingsHolder, openRequest: String? = nul
                         },
                         onSearch = { openBrowser(app.root.path, it) },
                         volumes = app.volumes,
+                        onOpenRestricted = { openRestricted("") },
                         onOpenSettings = { nav.navigate("settings") { launchSingleTop = true } }
                     )
                 }
@@ -149,6 +157,15 @@ fun AppNav(app: PkFilesApp, settings: SettingsHolder, openRequest: String? = nul
                             if (key == "DOWNLOADS") openBrowser(File(app.root, "Download").path) else nav.navigate("category/$key")
                         },
                         onOpenTrash = { nav.navigate("trash") }
+                    )
+                }
+                composable(
+                    "restricted?path={path}",
+                    arguments = listOf(navArgument("path") { type = NavType.StringType; defaultValue = "" })
+                ) { back ->
+                    RestrictedScreen(
+                        app = app, startPath = back.arguments?.getString("path") ?: "",
+                        onExit = { nav.popBackStack() }, onOpenFile = ::openFile
                     )
                 }
                 composable("cleanup") { CleanupScreen(vm, app.root, onOpenTrash = { nav.navigate("trash") }) }
@@ -174,7 +191,8 @@ fun AppNav(app: PkFilesApp, settings: SettingsHolder, openRequest: String? = nul
                         initialQuery = back.arguments?.getString("q") ?: "",
                         settings = settings,
                         onExit = { nav.popBackStack() },
-                        onOpenFile = ::openFile
+                        onOpenFile = ::openFile,
+                        onOpenRestricted = ::openRestricted
                     )
                 }
                 composable(
