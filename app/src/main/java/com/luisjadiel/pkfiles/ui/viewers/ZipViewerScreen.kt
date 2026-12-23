@@ -12,7 +12,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Folder
-import androidx.compose.material.icons.outlined.InsertDriveFile
 import androidx.compose.material.icons.outlined.Unarchive
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -32,6 +31,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.luisjadiel.pkfiles.data.FileType
+import com.luisjadiel.pkfiles.ui.components.typeColor
+import com.luisjadiel.pkfiles.ui.components.typeIcon
+import com.luisjadiel.pkfiles.ui.theme.PkColors
 import com.luisjadiel.pkfiles.PkFilesApp
 import com.luisjadiel.pkfiles.data.ConflictPolicy
 import com.luisjadiel.pkfiles.data.Format
@@ -87,7 +90,11 @@ fun ZipViewerScreen(app: PkFilesApp, file: File, onBack: () -> Unit, onOpenFile:
                             headlineContent = { Text(item.name) },
                             supportingContent = { Text(if (item.isDirectory) "Carpeta" else Format.size(item.size)) },
                             leadingContent = {
-                                Icon(if (item.isDirectory) Icons.Outlined.Folder else Icons.Outlined.InsertDriveFile, contentDescription = null)
+                                val type = FileType.ofExtension(item.name.substringAfterLast('.', ""))
+                                Icon(
+                                    if (item.isDirectory) Icons.Outlined.Folder else typeIcon(type), contentDescription = null,
+                                    tint = if (item.isDirectory) PkColors.Folder else typeColor(type)
+                                )
                             },
                             modifier = Modifier.clickable(enabled = !opening) {
                                 if (item.isDirectory) folder = item.path

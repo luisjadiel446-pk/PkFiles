@@ -81,7 +81,8 @@ fun HomeScreen(
     onOpenCategory: (String) -> Unit,
     onSearch: (String) -> Unit,
     onOpenSettings: () -> Unit,
-    volumes: Volumes
+    volumes: Volumes,
+    onOpenRestricted: () -> Unit
 ) {
     val cards by volumes.list.collectAsStateWithLifecycle()
     val stats by vm.stats.collectAsStateWithLifecycle()
@@ -157,6 +158,13 @@ fun HomeScreen(
                 }
             }
             item {
+                OutlinedCard(onClick = onOpenRestricted, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                    ListItem(
+                        leadingContent = { Icon(Icons.Outlined.Folder, contentDescription = null, tint = PkColors.Folder) },
+                        headlineContent = { Text("Android/data y obb") },
+                        supportingContent = { Text("Solo lectura, con Shizuku") }
+                    )
+                }
                 Spacer(Modifier.height(16.dp))
                 categoryTiles.chunked(4).forEach { line ->
                     Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

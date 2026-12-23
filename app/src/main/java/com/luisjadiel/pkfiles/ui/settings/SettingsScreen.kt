@@ -52,6 +52,8 @@ fun SettingsScreen(settings: SettingsHolder, version: String) {
                     FilterChip(selected = settings.trashRetentionDays == days, onClick = { settings.updateTrashDays(days) }, label = { Text("$days") })
                 }
             }
+            Toggle("Avisar si queda poco espacio", "Menos del 10 % libre", settings.alertLowSpace, settings::updateAlertLowSpace)
+            Toggle("Avisar de descargas nuevas", "Se revisa cada 15 minutos o más", settings.alertDownloads, settings::updateAlertDownloads)
             val context = LocalContext.current
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Abrir archivos con PkFiles", style = MaterialTheme.typography.titleMedium)
@@ -70,6 +72,17 @@ fun SettingsScreen(settings: SettingsHolder, version: String) {
             }
             Text("PkFiles $version", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+    }
+}
+
+@Composable
+private fun Toggle(title: String, detail: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked = checked, onCheckedChange = onChange)
     }
 }
 

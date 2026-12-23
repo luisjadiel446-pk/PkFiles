@@ -59,6 +59,27 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.PhotoCamera
+import androidx.compose.material.icons.outlined.LibraryMusic
+import androidx.compose.material.icons.outlined.Chat
+import androidx.compose.material.icons.outlined.Gif
+import androidx.compose.material.icons.outlined.PictureAsPdf
+import androidx.compose.material.icons.outlined.TableChart
+import androidx.compose.material.icons.outlined.Slideshow
+import androidx.compose.material.icons.outlined.TextSnippet
+import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Terminal
+import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.outlined.Subtitles
+import androidx.compose.material.icons.outlined.FontDownload
+import androidx.compose.material.icons.outlined.Storage
+import androidx.compose.material.icons.outlined.Album
+import androidx.compose.material.icons.outlined.ContactPage
+import androidx.compose.material.icons.outlined.Event
+import androidx.compose.material.icons.outlined.Key
+import com.luisjadiel.pkfiles.data.FileType
 import com.luisjadiel.pkfiles.data.FileCategory
 import com.luisjadiel.pkfiles.data.FileEntry
 import com.luisjadiel.pkfiles.data.Format
@@ -71,19 +92,66 @@ import com.luisjadiel.pkfiles.ui.theme.PkColors
 import java.io.File
 
 fun iconFor(entry: FileEntry): ImageVector =
-    if (entry.isDirectory) Icons.Outlined.Folder
-    else when (FileCategory.of(entry.file)) {
-        FileCategory.IMAGES -> Icons.Outlined.Image
-        FileCategory.VIDEOS -> Icons.Outlined.Movie
-        FileCategory.AUDIO -> Icons.Outlined.MusicNote
-        FileCategory.DOCUMENTS -> Icons.Outlined.Description
-        FileCategory.APK -> Icons.Outlined.Android
-        FileCategory.ARCHIVES -> Icons.Outlined.FolderZip
-        FileCategory.OTHER -> Icons.Outlined.InsertDriveFile
-    }
+    if (entry.isDirectory) folderIcon(entry.name) else typeIcon(FileType.ofExtension(entry.file.extension))
+
+private fun folderIcon(name: String): ImageVector = when (name.lowercase()) {
+    "download", "downloads" -> Icons.Outlined.Download
+    "dcim", "camera" -> Icons.Outlined.PhotoCamera
+    "pictures", "screenshots" -> Icons.Outlined.Image
+    "movies", "videos" -> Icons.Outlined.Movie
+    "music", "ringtones", "audiobooks", "podcasts" -> Icons.Outlined.LibraryMusic
+    "documents" -> Icons.Outlined.Description
+    "android" -> Icons.Outlined.Android
+    "whatsapp", "telegram" -> Icons.Outlined.Chat
+    else -> Icons.Outlined.Folder
+}
+
+fun typeIcon(type: FileType): ImageVector = when (type) {
+    FileType.IMAGE -> Icons.Outlined.Image
+    FileType.GIF -> Icons.Outlined.Gif
+    FileType.VIDEO -> Icons.Outlined.Movie
+    FileType.AUDIO -> Icons.Outlined.MusicNote
+    FileType.PDF -> Icons.Outlined.PictureAsPdf
+    FileType.WORD -> Icons.Outlined.Description
+    FileType.SHEET -> Icons.Outlined.TableChart
+    FileType.SLIDES -> Icons.Outlined.Slideshow
+    FileType.TEXT -> Icons.Outlined.TextSnippet
+    FileType.CODE -> Icons.Outlined.Code
+    FileType.WEB -> Icons.Outlined.Language
+    FileType.SCRIPT -> Icons.Outlined.Terminal
+    FileType.APK -> Icons.Outlined.Android
+    FileType.ARCHIVE -> Icons.Outlined.FolderZip
+    FileType.EBOOK -> Icons.Outlined.MenuBook
+    FileType.SUBTITLE -> Icons.Outlined.Subtitles
+    FileType.FONT -> Icons.Outlined.FontDownload
+    FileType.DATABASE -> Icons.Outlined.Storage
+    FileType.DISK -> Icons.Outlined.Album
+    FileType.CONTACT -> Icons.Outlined.ContactPage
+    FileType.CALENDAR -> Icons.Outlined.Event
+    FileType.KEY -> Icons.Outlined.Key
+    FileType.OTHER -> Icons.Outlined.InsertDriveFile
+}
+
+fun typeColor(type: FileType): Color = when (type) {
+    FileType.IMAGE, FileType.GIF -> PkColors.Images
+    FileType.VIDEO, FileType.SUBTITLE -> PkColors.Videos
+    FileType.AUDIO -> PkColors.Audio
+    FileType.PDF -> Color(0xFFE53935)
+    FileType.WORD -> Color(0xFF2B7CD3)
+    FileType.SHEET -> Color(0xFF2E9E5B)
+    FileType.SLIDES -> Color(0xFFE8710A)
+    FileType.CODE, FileType.SCRIPT -> Color(0xFF00ACC1)
+    FileType.WEB -> Color(0xFF5C6BC0)
+    FileType.APK -> PkColors.of(FileCategory.APK)
+    FileType.ARCHIVE -> PkColors.of(FileCategory.ARCHIVES)
+    FileType.EBOOK -> Color(0xFF8D6E63)
+    FileType.KEY, FileType.DATABASE -> Color(0xFFC0A000)
+    FileType.TEXT -> PkColors.Documents
+    else -> PkColors.of(FileCategory.OTHER)
+}
 
 fun colorFor(entry: FileEntry): Color =
-    if (entry.isDirectory) PkColors.Folder else PkColors.of(FileCategory.of(entry.file))
+    if (entry.isDirectory) PkColors.Folder else typeColor(FileType.ofExtension(entry.file.extension))
 
 fun segmentColor(segment: StorageSegment): Color = when (segment) {
     StorageSegment.PHOTOS -> PkColors.Images
