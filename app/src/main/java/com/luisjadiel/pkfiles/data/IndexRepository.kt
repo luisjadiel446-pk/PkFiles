@@ -13,7 +13,8 @@ class IndexRepository(
     private val root: File,
     private val cache: File,
     private val scope: CoroutineScope,
-    private val dispatcher: CoroutineDispatcher = Dispatchers.IO
+    private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val extraRoots: () -> List<File> = { emptyList() }
 ) {
     private val _files = MutableStateFlow<List<IndexedFile>?>(null)
     val files: StateFlow<List<IndexedFile>?> = _files
@@ -32,7 +33,7 @@ class IndexRepository(
             try {
                 if (_files.value == null) FileIndex.load(cache)?.let(::publish)
                 while (true) {
-                    val fresh = FileIndex.scan(root)
+                    val fresh = FileIndex.scan(root) + extraRoots().flatMap { FileIndex.scan(it) }
                     publish(fresh)
                     runCatching { FileIndex.save(cache, fresh) }
                     synchronized(this@IndexRepository) {

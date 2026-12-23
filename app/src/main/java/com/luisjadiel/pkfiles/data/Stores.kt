@@ -34,6 +34,10 @@ class SettingsStore(private val store: KeyValueStore) {
         get() = enumOrDefault(store.getString("view", ""), ViewMode.LIST)
         set(value) = store.putString("view", value.name)
 
+    var sortMode: SortMode
+        get() = enumOrDefault(store.getString("sort", ""), SortMode.NAME)
+        set(value) = store.putString("sort", value.name)
+
     var showHidden: Boolean
         get() = store.getString("show_hidden", "false") == "true"
         set(value) = store.putString("show_hidden", value.toString())

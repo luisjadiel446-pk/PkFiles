@@ -38,12 +38,17 @@ import com.luisjadiel.pkfiles.ui.theme.isDark
 
 class MainActivity : ComponentActivity() {
     private var hasAccess by mutableStateOf(false)
+    /** Carpeta pedida por un acceso directo u otra app. */
+    private var openRequest by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val app = application as PkFilesApp
         val settings = SettingsHolder(app.settings)
         hasAccess = Environment.isExternalStorageManager()
+        if (savedInstanceState == null) {
+            openRequest = intent?.getStringExtra(EXTRA_OPEN_PATH) ?: intent?.data?.takeIf { it.scheme == "file" }?.path
+        }
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
@@ -59,7 +64,7 @@ class MainActivity : ComponentActivity() {
             }
             PkFilesTheme(settings.themeMode) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    if (hasAccess) AppNav(app, settings) else PermissionScreen(onOpenSettings = ::openAccessSettings)
+                    if (hasAccess) AppNav(app, settings, openRequest, onOpened = { openRequest = null }) else PermissionScreen(onOpenSettings = ::openAccessSettings)
                 }
             }
         }
@@ -69,8 +74,13 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         hasAccess = Environment.isExternalStorageManager()
         // Se lee el almacenamiento por adelantado; otras apps pueden haber cambiado archivos.
-        if (hasAccess) (application as PkFilesApp).index.refresh()
+        if (hasAccess) (application as PkFilesApp).let {
+            it.volumes.refresh()
+            it.index.refresh()
+        }
     }
+
+    companion object { const val EXTRA_OPEN_PATH = "open_path" }
 
     private fun openAccessSettings() {
         try {

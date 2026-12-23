@@ -13,6 +13,9 @@ Explorador de archivos nativo para Android, en español, con diseño moderno (Je
 - **Limpieza:** archivos grandes, duplicados (por contenido), carpetas vacías e instaladores APK. Todo pasa primero por la papelera.
 - **Recientes, favoritos, propiedades y archivos de texto nuevos.**
 - **Visores integrados:** imágenes (deslizar y ampliar), video y audio, texto y código (colores, búsqueda) y ZIP sin extraerlo.
+- **Tarjetas SD y USB:** se detectan solas y tienen su propia papelera.
+- **Abrir con PkFiles:** fotos, video, audio, texto, ZIP y PDF desde otras apps.
+- **Más:** lector de PDF, editor de texto, ordenar, renombrar en lote, SHA-256 y accesos directos a carpetas.
 - **Cargas rápidas:** índice guardado en el teléfono, carpetas precargadas y miniaturas en caché.
 
 ## Acceso

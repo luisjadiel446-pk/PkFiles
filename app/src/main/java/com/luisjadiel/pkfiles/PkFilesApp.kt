@@ -36,12 +36,21 @@ class SharedPrefsStore(context: Context) : KeyValueStore {
 /** Contenedor sencillo con las piezas compartidas de la app. */
 class PkFilesApp : Application() {
     val root: File by lazy { Environment.getExternalStorageDirectory().canonicalFile }
-    val files: FileRepository by lazy { FileRepository(root) }
-    val trash: TrashRepository by lazy { TrashRepository(root) }
+    val volumes: Volumes by lazy { Volumes(this) { index.refresh() } }
+    private fun extraRoots(): List<File> = volumes.roots()
+
+    /** Raíz (memoria interna, SD o USB) que contiene `file`, o null si está fuera. */
+    fun volumeOf(file: File): File? {
+        val path = file.canonicalFile.toPath()
+        return (listOf(root) + extraRoots()).firstOrNull { path.startsWith(it.toPath()) }
+    }
+
+    val files: FileRepository by lazy { FileRepository(root, ::extraRoots) }
+    val trash: TrashRepository by lazy { TrashRepository(root, extraRoots = ::extraRoots) }
     val undo: UndoStack by lazy { UndoStack(files, trash) }
-    val zip: ZipTools by lazy { ZipTools(root) }
+    val zip: ZipTools by lazy { ZipTools(root, ::extraRoots) }
     val listings = ListingCache()
-    val index: IndexRepository by lazy { IndexRepository(root, File(cacheDir, "index.bin"), appScope) }
+    val index: IndexRepository by lazy { IndexRepository(root, File(cacheDir, "index.bin"), appScope, extraRoots = ::extraRoots) }
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val ops: OperationsManager by lazy { OperationsManager(appScope) }
     private val prefs: SharedPrefsStore by lazy { SharedPrefsStore(this) }
@@ -52,7 +61,11 @@ class PkFilesApp : Application() {
         super.onCreate()
         ThumbnailCache.init(File(cacheDir, "thumbs"))
         appScope.launch(Dispatchers.IO) {
-            File(cacheDir, "zip").deleteRecursively()
+            // Solo lo de días anteriores: ahora mismo se puede estar abriendo un archivo.
+            val yesterday = System.currentTimeMillis() - 24 * 3600 * 1000
+            listOf("zip", "incoming").forEach { name ->
+                File(cacheDir, name).listFiles()?.filter { it.lastModified() < yesterday }?.forEach { it.deleteRecursively() }
+            }
             ThumbnailCache.trimDisk()
         }
         // Al terminar una operación, las listas se actualizan solas.

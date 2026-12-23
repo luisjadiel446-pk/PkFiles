@@ -35,8 +35,11 @@ class OperationCancelledException : Exception("Operación cancelada")
 /** El elemento ya existía en el destino y la política elegida fue omitirlo. */
 class ItemSkippedException : Exception("Elemento omitido")
 
-class FileRepository(private val storageRoot: File) {
+class FileRepository(private val storageRoot: File, private val extraRoots: () -> List<File> = { emptyList() }) {
     private val rootPath = storageRoot.canonicalFile
+
+    /** Memoria interna más las tarjetas SD y unidades USB conectadas en este momento. */
+    private fun roots(): List<File> = listOf(rootPath) + extraRoots().map { it.canonicalFile }
 
     fun list(directory: File, showHidden: Boolean = true): Result<List<FileEntry>> = runCatching {
         val safe = checked(directory)
@@ -93,10 +96,18 @@ class FileRepository(private val storageRoot: File) {
 
     fun rename(source: File, newName: String): Result<File> = runCatching {
         val safe = checked(source)
-        require(safe != rootPath && safe.exists() && newName.isValidChildName()) { "Nombre no válido" }
-        val target = checked(File(safe.parentFile, newName))
-        require(!target.exists()) { "Ya existe un elemento con ese nombre" }
-        check(safe.renameTo(target)) { "No se pudo cambiar el nombre" }
+        require(safe !in roots() && safe.exists() && newName.isValidChildName()) { "Nombre no válido" }
+        // Sin `canonicalFile` sobre el destino: en tarjetas FAT devolvería el nombre antiguo.
+        val target = File(safe.parentFile, newName)
+        if (newName != safe.name && newName.equals(safe.name, ignoreCase = true)) {
+            // Solo cambian mayúsculas: se pasa por un nombre temporal.
+            val temp = File(safe.parentFile, ".${safe.name}.pkren")
+            require(!temp.exists() && safe.renameTo(temp)) { "No se pudo cambiar el nombre" }
+            if (!temp.renameTo(target)) { temp.renameTo(safe); throw IllegalStateException("No se pudo cambiar el nombre") }
+        } else {
+            require(!target.exists()) { "Ya existe un elemento con ese nombre" }
+            check(safe.renameTo(target)) { "No se pudo cambiar el nombre" }
+        }
         target
     }
 
@@ -125,7 +136,7 @@ class FileRepository(private val storageRoot: File) {
     ): Result<File> = runCatching {
         val safeSource = checked(source)
         val destination = checked(destinationDirectory)
-        require(safeSource != rootPath && safeSource.exists() && destination.isDirectory && destination.canWrite()) {
+        require(safeSource !in roots() && safeSource.exists() && destination.isDirectory && destination.canWrite()) {
             "Origen o destino no disponible"
         }
         require(!destination.toPath().startsWith(safeSource.toPath())) { "No se puede mover dentro del elemento de origen" }
@@ -143,7 +154,7 @@ class FileRepository(private val storageRoot: File) {
     fun delete(target: File): Result<Unit> = runCatching {
         // Un enlace simbólico se borra a sí mismo, nunca el contenido al que apunta.
         val safe = if (isSymlink(target)) File(checked(target.absoluteFile.parentFile), target.name) else checked(target)
-        require(safe != rootPath && Files.exists(safe.toPath(), LinkOption.NOFOLLOW_LINKS)) { "No se puede borrar este elemento" }
+        require(safe !in roots() && Files.exists(safe.toPath(), LinkOption.NOFOLLOW_LINKS)) { "No se puede borrar este elemento" }
         check(deleteTree(safe)) { "No se pudo borrar el elemento" }
     }
 
@@ -255,7 +266,7 @@ class FileRepository(private val storageRoot: File) {
 
     private fun checked(file: File): File {
         val canonical = file.canonicalFile
-        require(canonical.toPath().startsWith(rootPath.toPath())) { "Ruta fuera del almacenamiento permitido" }
+        require(roots().any { canonical.toPath().startsWith(it.toPath()) }) { "Ruta fuera del almacenamiento permitido" }
         return canonical
     }
 

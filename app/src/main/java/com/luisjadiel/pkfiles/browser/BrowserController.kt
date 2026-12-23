@@ -1,5 +1,6 @@
 package com.luisjadiel.pkfiles.browser
 
+import com.luisjadiel.pkfiles.data.BatchRename
 import com.luisjadiel.pkfiles.data.ConflictPolicy
 import com.luisjadiel.pkfiles.data.FavoritesStore
 import com.luisjadiel.pkfiles.data.FileEntry
@@ -255,6 +256,21 @@ class BrowserController(
     fun createFolder(name: String) = quick { files.createDirectory(_state.value.path, name) }
     fun createTextFile(name: String) = quick { files.createTextFile(_state.value.path, name) }
     fun rename(file: File, newName: String) = quick { files.rename(file, newName) }
+
+    /** Renombra varios a "base (n).ext"; los que no se puedan se cuentan y no se tocan. */
+    fun renameSelected(base: String, targets: List<File> = _state.value.selection.toList()) {
+        scope.launch(io) {
+            val moved = mutableListOf<Pair<File, File>>()
+            var failed = 0
+            val ordered = targets.sortedBy { it.name.lowercase() }
+            ordered.zip(BatchRename.names(ordered, base)).forEach { (file, name) ->
+                files.rename(file, name).fold({ moved += it to file }, { failed++ })
+            }
+            val text = if (failed == 0) "${moved.size} elemento(s) renombrados" else "${moved.size} renombrados, $failed con error"
+            _state.update { it.copy(selection = emptySet(), message = UiMessage(text)) }
+            refreshView()
+        }
+    }
 
     fun toggleFavorite(file: File) {
         val nowFavorite = favorites.toggle(file.absolutePath)
