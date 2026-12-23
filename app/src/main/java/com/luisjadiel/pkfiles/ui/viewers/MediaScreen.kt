@@ -31,13 +31,13 @@ import java.io.File
 
 /** Reproductor de video y audio. */
 @Composable
-fun MediaScreen(file: File, onBack: () -> Unit) {
+fun MediaScreen(file: File, onBack: () -> Unit, uri: Uri = Uri.fromFile(file)) {
     val context = LocalContext.current
     var position by rememberSaveable(file.path) { mutableLongStateOf(0L) }
     var failed by remember { mutableStateOf(false) }
-    val player = remember(file.path) {
+    val player = remember(uri) {
         ExoPlayer.Builder(context).build().apply {
-            setMediaItem(MediaItem.fromUri(Uri.fromFile(file)))
+            setMediaItem(MediaItem.fromUri(uri))
             seekTo(position)
             prepare()
             playWhenReady = true

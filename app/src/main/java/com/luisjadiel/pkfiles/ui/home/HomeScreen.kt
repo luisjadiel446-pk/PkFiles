@@ -1,6 +1,8 @@
 package com.luisjadiel.pkfiles.ui.home
 
 import android.content.ActivityNotFoundException
+import android.os.StatFs
+import com.luisjadiel.pkfiles.Volumes
 import android.speech.RecognizerIntent
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -30,6 +32,10 @@ import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.NoteAdd
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.SdCard
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.OutlinedCard
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -65,6 +71,7 @@ import com.luisjadiel.pkfiles.ui.components.TextInputDialog
 import com.luisjadiel.pkfiles.ui.theme.PkColors
 import java.io.File
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     vm: MainViewModel,
@@ -73,8 +80,10 @@ fun HomeScreen(
     onOpenFolder: (File) -> Unit,
     onOpenCategory: (String) -> Unit,
     onSearch: (String) -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    volumes: Volumes
 ) {
+    val cards by volumes.list.collectAsStateWithLifecycle()
     val stats by vm.stats.collectAsStateWithLifecycle()
     val folders by vm.folders.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { vm.refreshHome() }
@@ -134,6 +143,19 @@ fun HomeScreen(
                 }
             }
             item { StorageCard(stats) }
+            items(cards, key = { "volume:" + it.root.path }) { volume ->
+                val space = remember(volume) {
+                    runCatching { StatFs(volume.root.path).let { "${Format.size(it.availableBytes)} libres de ${Format.size(it.totalBytes)}" } }
+                        .getOrDefault("Conectado")
+                }
+                OutlinedCard(onClick = { onOpenFolder(volume.root) }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                    ListItem(
+                        leadingContent = { Icon(Icons.Outlined.SdCard, contentDescription = null, tint = PkColors.Folder) },
+                        headlineContent = { Text(volume.label) },
+                        supportingContent = { Text(space) }
+                    )
+                }
+            }
             item {
                 Spacer(Modifier.height(16.dp))
                 categoryTiles.chunked(4).forEach { line ->

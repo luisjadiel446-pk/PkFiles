@@ -176,9 +176,9 @@ fun FileGridCard(
 
 /** Ruta tocable: Inicio › DCIM › Camera. */
 @Composable
-fun Breadcrumb(root: File, path: File, onNavigate: (File) -> Unit) {
+fun Breadcrumb(root: File, path: File, onNavigate: (File) -> Unit, rootLabel: String = "Inicio") {
     val segments = buildList {
-        add("Inicio" to root)
+        add(rootLabel to root)
         var current = root
         path.relativeTo(root).path.split(File.separatorChar).filter { it.isNotEmpty() }.forEach {
             current = File(current, it)

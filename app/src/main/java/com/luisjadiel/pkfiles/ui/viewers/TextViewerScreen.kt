@@ -16,6 +16,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.WrapText
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.TextDecrease
 import androidx.compose.material.icons.outlined.TextIncrease
@@ -66,7 +67,14 @@ private fun colorOf(kind: TokenKind): Color = when (kind) {
 
 /** Lector de texto y código: números de línea, colores, ajuste de línea, tamaño de letra y búsqueda. */
 @Composable
-fun TextViewerScreen(file: File, onBack: () -> Unit) {
+fun TextViewerScreen(file: File, onBack: () -> Unit, editable: Boolean = false) {
+    var editing by rememberSaveable(file.path) { mutableStateOf(false) }
+    if (editing) TextEditorScreen(file) { editing = false }
+    else TextReader(file, onBack, if (editable) ({ editing = true }) else null)
+}
+
+@Composable
+private fun TextReader(file: File, onBack: () -> Unit, onEdit: (() -> Unit)?) {
     val result by produceState<Result<Loaded>?>(null, file) {
         value = withContext(Dispatchers.IO) {
             runCatching {
@@ -84,6 +92,7 @@ fun TextViewerScreen(file: File, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
 
     ViewerScaffold(file, onBack, actions = {
+        if (onEdit != null) IconButton(onClick = onEdit) { Icon(Icons.Outlined.Edit, contentDescription = "Editar") }
         IconButton(onClick = { wrap = !wrap }) { Icon(Icons.AutoMirrored.Outlined.WrapText, contentDescription = "Ajustar líneas") }
         IconButton(onClick = { fontSize = (fontSize - 1).coerceAtLeast(9) }) { Icon(Icons.Outlined.TextDecrease, contentDescription = "Letra más pequeña") }
         IconButton(onClick = { fontSize = (fontSize + 1).coerceAtMost(26) }) { Icon(Icons.Outlined.TextIncrease, contentDescription = "Letra más grande") }

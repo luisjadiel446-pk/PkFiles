@@ -1,5 +1,8 @@
 package com.luisjadiel.pkfiles.ui.settings
 
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,11 +12,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.luisjadiel.pkfiles.data.ThemeMode
 import com.luisjadiel.pkfiles.data.ViewMode
@@ -46,6 +51,22 @@ fun SettingsScreen(settings: SettingsHolder, version: String) {
                 listOf(7, 15, 30, 60).forEach { days ->
                     FilterChip(selected = settings.trashRetentionDays == days, onClick = { settings.updateTrashDays(days) }, label = { Text("$days") })
                 }
+            }
+            val context = LocalContext.current
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Abrir archivos con PkFiles", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Toca una foto, video, ZIP o documento en cualquier app, elige PkFiles y marca “Siempre”. " +
+                        "Android no permite sustituir del todo al explorador del sistema.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedButton(onClick = {
+                    runCatching {
+                        context.startActivity(
+                            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
+                        )
+                    }
+                }) { Text("Ajustes de la app (predeterminados)") }
             }
             Text("PkFiles $version", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

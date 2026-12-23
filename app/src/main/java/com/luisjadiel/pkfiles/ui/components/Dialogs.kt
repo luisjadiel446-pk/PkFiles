@@ -1,6 +1,9 @@
 package com.luisjadiel.pkfiles.ui.components
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -22,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.luisjadiel.pkfiles.data.Checksum
 import com.luisjadiel.pkfiles.data.ConflictPolicy
 import com.luisjadiel.pkfiles.data.FileProperties
 import com.luisjadiel.pkfiles.data.FileRepository
@@ -92,10 +96,22 @@ fun PropertiesDialog(properties: FileProperties, onDismiss: () -> Unit) {
                 Text("Tamaño: ${Format.size(properties.sizeBytes)}")
                 if (properties.isDirectory) Text("Archivos dentro: ${properties.itemCount}")
                 Text("Modificado: ${Format.date(properties.modified)}")
+                if (!properties.isDirectory) ChecksumRow(File(properties.path))
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Cerrar") } }
     )
+}
+
+@Composable
+private fun ChecksumRow(file: File) {
+    var requested by remember { mutableStateOf(false) }
+    var hash by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(requested) {
+        if (requested) hash = withContext(Dispatchers.IO) { runCatching { Checksum.sha256(file) }.getOrDefault("No se pudo calcular") }
+    }
+    if (!requested) TextButton(onClick = { requested = true }) { Text("Calcular SHA-256") }
+    else SelectionContainer { Text("SHA-256: ${hash ?: "calculando…"}", style = MaterialTheme.typography.bodySmall) }
 }
 
 @Composable
@@ -106,8 +122,10 @@ fun FolderPickerDialog(
     title: String,
     confirmLabel: String,
     onPick: (File) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    volumes: List<Pair<String, File>> = emptyList()
 ) {
+    var top by remember { mutableStateOf(volumes.firstOrNull { start.path.startsWith(it.second.path) }?.second ?: root) }
     var dir by remember { mutableStateOf(start) }
     var folders by remember { mutableStateOf<List<File>>(emptyList()) }
     LaunchedEffect(dir) {
@@ -121,7 +139,8 @@ fun FolderPickerDialog(
             Column {
                 Text(title)
                 Text(
-                    dir.absolutePath.removePrefix(root.absolutePath).ifBlank { "Almacenamiento interno" },
+                    dir.absolutePath.removePrefix(top.absolutePath)
+                        .ifBlank { volumes.firstOrNull { it.second == top }?.first ?: "Almacenamiento interno" },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -129,7 +148,12 @@ fun FolderPickerDialog(
         },
         text = {
             LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
-                if (dir.canonicalFile != root) {
+                if (volumes.size > 1) item {
+                    Row(Modifier.horizontalScroll(rememberScrollState())) {
+                        volumes.forEach { (label, volume) -> TextButton(onClick = { top = volume; dir = volume }) { Text(label) } }
+                    }
+                }
+                if (dir.canonicalFile != top) {
                     item {
                         Row(Modifier.fillMaxWidth().clickable { dir.parentFile?.let { dir = it } }.padding(vertical = 12.dp)) { Text("⬆  Subir") }
                     }
