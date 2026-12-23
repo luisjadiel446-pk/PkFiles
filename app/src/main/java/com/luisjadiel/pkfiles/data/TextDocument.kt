@@ -4,6 +4,9 @@ import java.io.File
 import java.nio.ByteBuffer
 import java.nio.charset.CodingErrorAction
 
+/** Texto completo para editar, con lo necesario para guardarlo como estaba. */
+data class EditableText(val text: String, val utf8: Boolean, val crlf: Boolean, val bom: Boolean)
+
 data class TextContent(val lines: List<String>, val truncated: Boolean, val binary: Boolean)
 
 /** Lee archivos de texto para mostrarlos, con límite de tamaño para que abran rápido. */
@@ -30,6 +33,32 @@ object TextDocument {
         return TextContent(lines, truncated, false)
     }
 
+    /** null si es binario o demasiado grande para editarlo con fluidez. */
+    fun openForEdit(file: File, maxBytes: Int = 200_000): EditableText? {
+        if (file.length() > maxBytes) return null
+        val bytes = file.readBytes()
+        if (bytes.any { it == 0.toByte() }) return null
+        val utf8 = runCatching {
+            Charsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes))
+        }.isSuccess
+        val raw = String(bytes, if (utf8) Charsets.UTF_8 else Charsets.ISO_8859_1)
+        return EditableText(raw.removePrefix("\uFEFF").replace("\r\n", "\n"), utf8, "\r\n" in raw, raw.startsWith("\uFEFF"))
+    }
+
+    /** Escribe en un temporal y renombra al final, para no dejar el archivo a medias. */
+    fun save(file: File, content: EditableText) {
+        var text = if (content.crlf) content.text.replace("\n", "\r\n") else content.text
+        if (content.bom) text = "\uFEFF" + text
+        val utf8 = content.utf8 || !Charsets.ISO_8859_1.newEncoder().canEncode(text)
+        val temp = File(file.parentFile, ".${file.name}.pkpart")
+        try {
+            temp.writeBytes(text.toByteArray(if (utf8) Charsets.UTF_8 else Charsets.ISO_8859_1))
+            check(temp.renameTo(file)) { "No se pudo guardar" }
+        } finally {
+            temp.delete()
+        }
+    }
+
     private fun decode(bytes: ByteArray, size: Int, truncated: Boolean): String {
         val decoder = Charsets.UTF_8.newDecoder()
             .onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT)
@@ -43,7 +72,7 @@ object TextDocument {
 }
 
 enum class ViewerKind {
-    IMAGE, MEDIA, TEXT, ZIP, EXTERNAL;
+    IMAGE, MEDIA, TEXT, ZIP, PDF, EXTERNAL;
 
     companion object {
         private val text = setOf(
@@ -56,6 +85,7 @@ enum class ViewerKind {
             val extension = file.name.substringAfterLast('.', "").lowercase()
             return when {
                 extension == "zip" -> ZIP
+                extension == "pdf" -> PDF
                 extension in text -> TEXT
                 else -> when (FileCategory.ofExtension(extension)) {
                     FileCategory.IMAGES -> IMAGE

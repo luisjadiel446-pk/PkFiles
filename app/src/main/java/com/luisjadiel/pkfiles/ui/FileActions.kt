@@ -2,6 +2,10 @@ package com.luisjadiel.pkfiles.ui
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ShortcutInfo
+import android.content.pm.ShortcutManager
+import android.graphics.drawable.Icon
+import com.luisjadiel.pkfiles.MainActivity
 import android.net.Uri
 import android.speech.RecognizerIntent
 import android.webkit.MimeTypeMap
@@ -45,6 +49,24 @@ object FileActions {
         } catch (_: Exception) {
             Toast.makeText(context, "No se pudo compartir", Toast.LENGTH_SHORT).show()
         }
+    }
+
+    /** Crea en la pantalla de inicio del teléfono un acceso a una carpeta. */
+    fun pinFolder(context: Context, folder: File) {
+        val manager = context.getSystemService(ShortcutManager::class.java)
+        if (!manager.isRequestPinShortcutSupported) {
+            Toast.makeText(context, "Tu pantalla de inicio no permite accesos directos", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val intent = Intent(context, MainActivity::class.java)
+            .setAction(Intent.ACTION_VIEW)
+            .putExtra(MainActivity.EXTRA_OPEN_PATH, folder.path)
+        val shortcut = ShortcutInfo.Builder(context, folder.path)
+            .setShortLabel(folder.name)
+            .setIcon(Icon.createWithResource(context, android.R.drawable.ic_menu_view))
+            .setIntent(intent)
+            .build()
+        manager.requestPinShortcut(shortcut, null)
     }
 
     fun voiceIntent(): Intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)

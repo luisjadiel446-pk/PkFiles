@@ -16,22 +16,29 @@ data class TrashItem(
 /** Papelera propia: cada elemento vive en `<trashDir>/<id>/data/<nombre>` con su `meta.properties`. */
 class TrashRepository(
     root: File,
-    trashDir: File = File(root, FileRepository.TRASH_DIR_NAME)
+    trashDir: File = File(root, FileRepository.TRASH_DIR_NAME),
+    private val extraRoots: () -> List<File> = { emptyList() }
 ) {
     private val rootCanonical = root.canonicalFile
     private val trash = trashDir.canonicalFile
-    private val files = FileRepository(root)
+    private val files = FileRepository(root, extraRoots)
+
+    private fun roots() = listOf(rootCanonical) + extraRoots().map { it.canonicalFile }
+
+    /** Cada tarjeta o USB tiene su propia papelera: mover dentro del mismo volumen es instantáneo. */
+    private fun trashDirs() = listOf(trash) + extraRoots().map { File(it.canonicalFile, FileRepository.TRASH_DIR_NAME) }
 
     fun moveToTrash(file: File): Result<TrashItem> = runCatching {
         val safe = file.canonicalFile
-        require(safe.toPath().startsWith(rootCanonical.toPath()) && safe != rootCanonical) {
-            "No se puede enviar este elemento a la papelera"
-        }
-        require(!safe.toPath().startsWith(trash.toPath())) { "Este elemento ya está en la papelera" }
+        val roots = roots()
+        val volume = roots.firstOrNull { safe.toPath().startsWith(it.toPath()) }
+        require(volume != null && safe !in roots) { "No se puede enviar este elemento a la papelera" }
+        val target = if (volume == rootCanonical) trash else File(volume, FileRepository.TRASH_DIR_NAME)
+        require(trashDirs().none { safe.toPath().startsWith(it.toPath()) }) { "Este elemento ya está en la papelera" }
         require(safe.exists()) { "El elemento no existe" }
         val properties = files.properties(safe).getOrThrow()
         val id = UUID.randomUUID().toString()
-        val itemDir = File(trash, id)
+        val itemDir = File(target, id)
         val dataDir = File(itemDir, "data")
         val item = TrashItem(id, safe.name, safe.absolutePath, System.currentTimeMillis(), properties.sizeBytes, safe.isDirectory)
         try {
@@ -52,13 +59,13 @@ class TrashRepository(
     }
 
     fun list(): List<TrashItem> =
-        trash.listFiles()?.mapNotNull { readMeta(it) }?.sortedByDescending { it.trashedAt }.orEmpty()
+        trashDirs().flatMap { dir -> dir.listFiles()?.mapNotNull { readMeta(it) }.orEmpty() }.sortedByDescending { it.trashedAt }
 
     fun restore(id: String, policy: ConflictPolicy = ConflictPolicy.KEEP_BOTH): Result<File> = runCatching {
         val itemDir = itemDirOf(id)
         val item = readMeta(itemDir) ?: throw IllegalArgumentException("El elemento ya no está en la papelera")
         val parent = File(item.originalPath).parentFile
-        require(parent.canonicalFile.toPath().startsWith(rootCanonical.toPath())) { "Ruta fuera del almacenamiento permitido" }
+        require(roots().any { parent.canonicalFile.toPath().startsWith(it.toPath()) }) { "Ruta fuera del almacenamiento permitido" }
         check(parent.isDirectory || parent.mkdirs()) { "No se pudo recrear la carpeta original" }
         val restored = files.move(File(itemDir, "data/${item.name}"), parent, policy).getOrThrow()
         FileRepository.deleteTree(itemDir)
@@ -70,17 +77,20 @@ class TrashRepository(
     }
 
     fun empty(): Result<Unit> = runCatching {
-        trash.listFiles()?.forEach { check(it.let { FileRepository.deleteTree(it) }) { "No se pudo vaciar la papelera" } }
+        trashDirs().forEach { dir ->
+            dir.listFiles()?.forEach { check(FileRepository.deleteTree(it)) { "No se pudo vaciar la papelera" } }
+        }
     }
 
     fun purgeOlderThan(days: Int, now: Long = System.currentTimeMillis()): Int {
         val limit = days.toLong() * 24 * 3600 * 1000
-        return list().filter { now - it.trashedAt > limit }.count { File(trash, it.id).let { FileRepository.deleteTree(it) } }
+        return list().filter { now - it.trashedAt > limit }.count { FileRepository.deleteTree(itemDirOf(it.id)) }
     }
 
     private fun itemDirOf(id: String): File {
         require(id.matches(Regex("[A-Za-z0-9-]+"))) { "Identificador no válido" }
-        return File(trash, id)
+        val dirs = trashDirs()
+        return dirs.map { File(it, id) }.firstOrNull { it.exists() } ?: File(dirs.first(), id)
     }
 
     private fun writeMeta(itemDir: File, item: TrashItem) {

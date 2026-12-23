@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.luisjadiel.pkfiles.data.SettingsStore
+import com.luisjadiel.pkfiles.data.SortMode
 import com.luisjadiel.pkfiles.data.ThemeMode
 import com.luisjadiel.pkfiles.data.ViewMode
 
@@ -13,6 +14,8 @@ class SettingsHolder(private val store: SettingsStore) {
         private set
     var viewMode by mutableStateOf(store.viewMode)
         private set
+    var sortMode by mutableStateOf(store.sortMode)
+        private set
     var showHidden by mutableStateOf(store.showHidden)
         private set
     var trashRetentionDays by mutableStateOf(store.trashRetentionDays)
@@ -20,6 +23,7 @@ class SettingsHolder(private val store: SettingsStore) {
 
     fun updateTheme(value: ThemeMode) { store.themeMode = value; themeMode = value }
     fun updateViewMode(value: ViewMode) { store.viewMode = value; viewMode = value }
+    fun updateSortMode(value: SortMode) { store.sortMode = value; sortMode = value }
     fun updateShowHidden(value: Boolean) { store.showHidden = value; showHidden = value }
     fun updateTrashDays(value: Int) { store.trashRetentionDays = value; trashRetentionDays = store.trashRetentionDays }
 }

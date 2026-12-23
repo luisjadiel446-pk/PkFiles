@@ -48,7 +48,9 @@ class MainViewModel(private val app: PkFilesApp) : ViewModel() {
     // Todo sale del mismo índice y queda preparado antes de abrir cada pantalla.
     val stats: StateFlow<StorageBreakdown?> = index.map {
         val stat = StatFs(app.root.path)
-        StorageStats.from(it, stat.blockCountLong * stat.blockSizeLong, stat.availableBytes)
+        // La tarjeta de almacenamiento solo cuenta la memoria interna.
+        val internal = it.filter { file -> file.path.startsWith(app.root.path + "/") }
+        StorageStats.from(internal, stat.blockCountLong * stat.blockSizeLong, stat.availableBytes)
     }.flowOn(Dispatchers.IO).stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     /** null mientras no haya ningún índice. */
@@ -130,16 +132,16 @@ class MainViewModel(private val app: PkFilesApp) : ViewModel() {
         cleanupJob = viewModelScope.launch(Dispatchers.IO) {
             val job = coroutineContext[Job]
             val cancelled = { job?.isActive == false }
-            val scanner = CleanupScanner(app.root)
+            val scanners = (listOf(app.root) + app.volumes.roots()).map { CleanupScanner(it) }
             fun publish(change: (CleanupState) -> CleanupState) { ensureActive(); _cleanup.update(change) }
             publish { it.copy(scanning = true) }
-            val large = scanner.largeFiles(isCancelled = cancelled)
+            val large = scanners.flatMap { it.largeFiles(isCancelled = cancelled) }.sortedByDescending { it.length() }.take(100)
             publish { it.copy(large = large) }
-            val apks = scanner.oldApks()
+            val apks = scanners.flatMap { it.oldApks() }
             publish { it.copy(apks = apks) }
-            val empty = scanner.emptyFolders(cancelled)
+            val empty = scanners.flatMap { it.emptyFolders(cancelled) }
             publish { it.copy(emptyFolders = empty) }
-            val duplicates = scanner.duplicates(cancelled)
+            val duplicates = scanners.flatMap { it.duplicates(cancelled) }
             publish { it.copy(duplicates = duplicates, scanning = false, scanned = true) }
         }
     }

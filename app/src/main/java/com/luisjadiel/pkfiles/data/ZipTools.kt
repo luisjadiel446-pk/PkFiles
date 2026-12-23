@@ -8,12 +8,12 @@ import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 
 /** Comprime y extrae ZIP dentro de la raíz permitida, sin escribir nunca fuera de ella. */
-class ZipTools(root: File) {
+class ZipTools(root: File, private val extraRoots: () -> List<File> = { emptyList() }) {
     private val rootPath = root.canonicalFile.toPath()
 
     private fun inRoot(file: File): File {
         val canonical = file.canonicalFile
-        require(canonical.toPath().startsWith(rootPath)) { "Ruta fuera del almacenamiento permitido" }
+        require(canonical.toPath().startsWith(rootPath) || extraRoots().any { canonical.toPath().startsWith(it.canonicalFile.toPath()) }) { "Ruta fuera del almacenamiento permitido" }
         return canonical
     }
 

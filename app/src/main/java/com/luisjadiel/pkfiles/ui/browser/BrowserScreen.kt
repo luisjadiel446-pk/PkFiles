@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.automirrored.outlined.ViewList
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
@@ -26,6 +27,7 @@ import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.ContentCut
 import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.DriveFileRenameOutline
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.NoteAdd
 import androidx.compose.material.icons.outlined.SelectAll
@@ -64,7 +66,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.luisjadiel.pkfiles.PkFilesApp
+import com.luisjadiel.pkfiles.data.EntrySorter
 import com.luisjadiel.pkfiles.data.FileEntry
+import com.luisjadiel.pkfiles.data.SortMode
 import com.luisjadiel.pkfiles.data.FileProperties
 import com.luisjadiel.pkfiles.data.ViewMode
 import com.luisjadiel.pkfiles.ui.FileActions
@@ -87,6 +91,7 @@ private sealed interface BrowserDialog {
     data class Actions(val entry: FileEntry) : BrowserDialog
     data class Properties(val properties: FileProperties) : BrowserDialog
     data class Destination(val targets: List<File>, val moving: Boolean) : BrowserDialog
+    data class BatchRename(val targets: List<File>) : BrowserDialog
 }
 
 @Composable
@@ -110,6 +115,10 @@ fun BrowserScreen(
     val snackbar = remember { SnackbarHostState() }
     var dialog by remember { mutableStateOf<BrowserDialog?>(null) }
     var fabOpen by remember { mutableStateOf(false) }
+    var sortOpen by remember { mutableStateOf(false) }
+    val cards by app.volumes.list.collectAsStateWithLifecycle()
+    val volumeList = listOf("Interno" to app.root) + cards.map { it.label to it.root }
+    val entries = remember(s.entries, settings.sortMode) { EntrySorter.sort(s.entries, settings.sortMode) }
 
     BackHandler { if (!c.up()) onExit() }
     LaunchedEffect(settings.showHidden) { c.reload() }
@@ -134,6 +143,7 @@ fun BrowserScreen(
                         title = { Text("${s.selection.size} seleccionados") },
                         navigationIcon = { IconButton(onClick = c::clearSelection) { Icon(Icons.Outlined.Close, contentDescription = "Cancelar selección") } },
                         actions = {
+                            IconButton(onClick = { dialog = BrowserDialog.BatchRename(s.selection.toList()) }) { Icon(Icons.Outlined.DriveFileRenameOutline, contentDescription = "Renombrar varios") }
                             IconButton(onClick = c::selectAll) { Icon(Icons.Outlined.SelectAll, contentDescription = "Seleccionar todo") }
                             IconButton(onClick = { FileActions.share(context, s.selection.toList()) }) { Icon(Icons.Outlined.Share, contentDescription = "Compartir") }
                             IconButton(onClick = { dialog = BrowserDialog.Destination(s.selection.toList(), moving = false) }) { Icon(Icons.Outlined.ContentCopy, contentDescription = "Copiar a") }
@@ -143,11 +153,27 @@ fun BrowserScreen(
                     )
                 } else {
                     TopAppBar(
-                        title = { Breadcrumb(app.root, s.path, onNavigate = { c.open(it) }) },
+                        title = {
+                            Breadcrumb(
+                                vm.volumeRoot, s.path, onNavigate = { c.open(it) },
+                                rootLabel = cards.firstOrNull { it.root == vm.volumeRoot }?.label ?: "Inicio"
+                            )
+                        },
                         navigationIcon = {
                             IconButton(onClick = { if (!c.up()) onExit() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Atrás") }
                         },
                         actions = {
+                            Box {
+                                IconButton(onClick = { sortOpen = true }) { Icon(Icons.AutoMirrored.Outlined.Sort, contentDescription = "Ordenar") }
+                                DropdownMenu(expanded = sortOpen, onDismissRequest = { sortOpen = false }) {
+                                    SortMode.values().forEach { mode ->
+                                        DropdownMenuItem(
+                                            text = { Text((if (settings.sortMode == mode) "✓ " else "") + mode.label) },
+                                            onClick = { sortOpen = false; settings.updateSortMode(mode) }
+                                        )
+                                    }
+                                }
+                            }
                             IconButton(onClick = {
                                 settings.updateViewMode(if (settings.viewMode == ViewMode.GRID) ViewMode.LIST else ViewMode.GRID)
                             }) {
@@ -199,7 +225,7 @@ fun BrowserScreen(
                     else -> onOpenFile(entry.file)
                 }
             }
-            if (s.entries.isEmpty()) {
+            if (entries.isEmpty()) {
                 if (s.loading) CircularProgressIndicator(Modifier.align(Alignment.Center))
                 else Text(
                     if (s.query.isBlank()) "Esta carpeta está vacía" else "Sin resultados",
@@ -210,7 +236,7 @@ fun BrowserScreen(
                     columns = GridCells.Adaptive(110.dp),
                     contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = 96.dp)
                 ) {
-                    gridItems(s.entries, key = { it.file.path }) { entry ->
+                    gridItems(entries, key = { it.file.path }) { entry ->
                         FileGridCard(
                             entry = entry, selected = entry.file in s.selection, favorite = entry.file.absolutePath in s.favorites,
                             onClick = { onClickEntry(entry) }, onLongClick = { c.toggleSelect(entry.file) }
@@ -219,7 +245,7 @@ fun BrowserScreen(
                 }
             } else {
                 LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
-                    items(s.entries, key = { it.file.path }) { entry ->
+                    items(entries, key = { it.file.path }) { entry ->
                         FileRow(
                             entry = entry, selected = entry.file in s.selection, favorite = entry.file.absolutePath in s.favorites,
                             onClick = { onClickEntry(entry) }, onLongClick = { c.toggleSelect(entry.file) },
@@ -250,7 +276,12 @@ fun BrowserScreen(
             files = app.files, root = app.root, start = s.path,
             title = if (d.moving) "Mover a" else "Copiar a", confirmLabel = "Elegir esta carpeta",
             onPick = { destination -> dialog = null; c.transferSelectedTo(destination, d.moving, targets = d.targets) },
-            onDismiss = { dialog = null }
+            onDismiss = { dialog = null },
+            volumes = volumeList
+        )
+        is BrowserDialog.BatchRename -> TextInputDialog(
+            "Renombrar ${d.targets.size} elementos", label = "Nombre base", confirmLabel = "Renombrar",
+            onConfirm = { if (it.isNotBlank()) c.renameSelected(it, d.targets); dialog = null }, onDismiss = { dialog = null }
         )
         is BrowserDialog.Actions -> ActionsDialog(
             entry = d.entry,
@@ -267,6 +298,7 @@ fun BrowserScreen(
                     Action.MOVE -> dialog = BrowserDialog.Destination(listOf(file), moving = true)
                     Action.RENAME -> dialog = BrowserDialog.Rename(file)
                     Action.FAVORITE -> c.toggleFavorite(file)
+                    Action.SHORTCUT -> FileActions.pinFolder(context, file)
                     Action.PROPERTIES -> scope.launch(Dispatchers.IO) {
                         app.files.properties(file).onSuccess { dialog = BrowserDialog.Properties(it) }
                     }
@@ -283,13 +315,13 @@ fun BrowserScreen(
 
 private enum class Action(val label: String) {
     OPEN("Abrir"), OPEN_WITH("Abrir con otra app"), SHARE("Compartir"), COPY("Copiar a…"), MOVE("Mover a…"), RENAME("Renombrar"),
-    FAVORITE("Favorito"), PROPERTIES("Propiedades"), COMPRESS("Comprimir en ZIP"), EXTRACT("Extraer aquí"), TRASH("Enviar a la papelera")
+    FAVORITE("Favorito"), SHORTCUT("Acceso directo en inicio"), PROPERTIES("Propiedades"), COMPRESS("Comprimir en ZIP"), EXTRACT("Extraer aquí"), TRASH("Enviar a la papelera")
 }
 
 @Composable
 private fun ActionsDialog(entry: FileEntry, isFavorite: Boolean, onDismiss: () -> Unit, onAction: (Action) -> Unit) {
     val isZip = !entry.isDirectory && entry.file.extension.equals("zip", ignoreCase = true)
-    val actions = Action.values().filter { ((it != Action.SHARE && it != Action.OPEN_WITH) || !entry.isDirectory) && (it != Action.EXTRACT || isZip) }
+    val actions = Action.values().filter { ((it != Action.SHARE && it != Action.OPEN_WITH) || !entry.isDirectory) && (it != Action.EXTRACT || isZip) && (it != Action.SHORTCUT || entry.isDirectory) }
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(entry.name, maxLines = 1) },

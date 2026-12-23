@@ -41,10 +41,6 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.luisjadiel.pkfiles.PkFilesApp
 import com.luisjadiel.pkfiles.data.ViewerKind
-import com.luisjadiel.pkfiles.ui.viewers.ImageViewerScreen
-import com.luisjadiel.pkfiles.ui.viewers.MediaScreen
-import com.luisjadiel.pkfiles.ui.viewers.TextViewerScreen
-import com.luisjadiel.pkfiles.ui.viewers.ZipViewerScreen
 import com.luisjadiel.pkfiles.ui.browser.BrowserScreen
 import com.luisjadiel.pkfiles.ui.categories.CategoriesScreen
 import com.luisjadiel.pkfiles.ui.categories.CategoryFilesScreen
@@ -54,13 +50,14 @@ import com.luisjadiel.pkfiles.ui.components.ProgressBanner
 import com.luisjadiel.pkfiles.ui.home.HomeScreen
 import com.luisjadiel.pkfiles.ui.recents.RecentsScreen
 import com.luisjadiel.pkfiles.ui.settings.SettingsScreen
+import com.luisjadiel.pkfiles.ui.viewers.ViewerHost
 import java.io.File
 import kotlinx.coroutines.delay
 
 private data class Tab(val route: String, val label: String, val icon: ImageVector)
 
 @Composable
-fun AppNav(app: PkFilesApp, settings: SettingsHolder) {
+fun AppNav(app: PkFilesApp, settings: SettingsHolder, openRequest: String? = null, onOpened: () -> Unit = {}) {
     val nav = rememberNavController()
     val vm: MainViewModel = viewModel(factory = viewModelFactory { initializer { MainViewModel(app) } })
     val snackbar = remember { SnackbarHostState() }
@@ -142,6 +139,7 @@ fun AppNav(app: PkFilesApp, settings: SettingsHolder) {
                             if (key == "DOWNLOADS") openBrowser(File(app.root, "Download").path) else nav.navigate("category/$key")
                         },
                         onSearch = { openBrowser(app.root.path, it) },
+                        volumes = app.volumes,
                         onOpenSettings = { nav.navigate("settings") { launchSingleTop = true } }
                     )
                 }
@@ -187,13 +185,14 @@ fun AppNav(app: PkFilesApp, settings: SettingsHolder) {
                     )
                 ) { back ->
                     val file = File(back.arguments?.getString("path") ?: "")
-                    val close: () -> Unit = { nav.popBackStack() }
-                    when (back.arguments?.getString("kind")) {
-                        ViewerKind.IMAGE.name -> ImageViewerScreen(file, close)
-                        ViewerKind.MEDIA.name -> MediaScreen(file, close)
-                        ViewerKind.ZIP.name -> ZipViewerScreen(app, file, close, onOpenFile = ::openFile)
-                        else -> TextViewerScreen(file, close)
-                    }
+                    val kind = ViewerKind.values().firstOrNull { it.name == back.arguments?.getString("kind") } ?: ViewerKind.TEXT
+                    ViewerHost(app, kind, file, onBack = { nav.popBackStack() }, onOpenFile = ::openFile)
+                }
+            }
+            LaunchedEffect(openRequest) {
+                if (openRequest != null) {
+                    openBrowser(openRequest)
+                    onOpened()
                 }
             }
             ops?.let { state ->
