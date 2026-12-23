@@ -19,11 +19,11 @@ android {
     }
 
     buildTypes {
-        // Versión rápida: optimizada y sin modo depuración. Se firma con la clave de pruebas.
-        release {
+        // El APK que genera GitHub es el "debug": se compila optimizado para que la app vaya rápida.
+        debug {
+            isDebuggable = false
             isMinifyEnabled = true
             isShrinkResources = true
-            signingConfig = signingConfigs.getByName("debug")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
         }
     }
