@@ -42,6 +42,14 @@ class SettingsStore(private val store: KeyValueStore) {
         get() = store.getString("show_hidden", "false") == "true"
         set(value) = store.putString("show_hidden", value.toString())
 
+    var alertLowSpace: Boolean
+        get() = store.getString("alert_space", "true") == "true"
+        set(value) = store.putString("alert_space", value.toString())
+
+    var alertDownloads: Boolean
+        get() = store.getString("alert_downloads", "true") == "true"
+        set(value) = store.putString("alert_downloads", value.toString())
+
     var trashRetentionDays: Int
         get() = store.getString("trash_days", "30").toIntOrNull()?.takeIf { it > 0 } ?: 30
         set(value) = store.putString("trash_days", value.coerceAtLeast(1).toString())

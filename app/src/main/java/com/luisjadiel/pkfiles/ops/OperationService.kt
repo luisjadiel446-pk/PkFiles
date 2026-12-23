@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.IBinder
 import com.luisjadiel.pkfiles.PkFilesApp
+import com.luisjadiel.pkfiles.R
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -39,6 +40,19 @@ class OperationService : Service() {
         job = scope.launch {
             ops.state.collect { state ->
                 if (state == null || state.finished) {
+                    // Aviso de que terminó (o falló), para quien haya salido de la app.
+                    if (state != null) {
+                        getSystemService(NotificationManager::class.java).notify(
+                            DONE_ID,
+                            Notification.Builder(this@OperationService, CHANNEL_ID)
+                                .setSmallIcon(R.drawable.ic_stat)
+                                .setContentTitle(state.title)
+                                .setContentText(state.error ?: "Terminado")
+                                .setAutoCancel(true)
+                                .setTimeoutAfter(60_000)
+                                .build()
+                        )
+                    }
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf(startId)
                     job?.cancel()
@@ -74,7 +88,7 @@ class OperationService : Service() {
         )
         val percent = if (total > 0) ((done * 100) / total).toInt().coerceIn(0, 100) else 0
         return Notification.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.stat_sys_download)
+            .setSmallIcon(R.drawable.ic_stat)
             .setContentTitle("PkFiles")
             .setContentText(text)
             .setOnlyAlertOnce(true)
@@ -87,6 +101,7 @@ class OperationService : Service() {
     companion object {
         private const val CHANNEL_ID = "operations"
         private const val NOTIFICATION_ID = 42
+        private const val DONE_ID = 43
         private const val ACTION_CANCEL = "com.luisjadiel.pkfiles.CANCEL"
 
         fun start(context: Context) {

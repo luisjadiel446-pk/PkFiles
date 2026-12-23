@@ -31,7 +31,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.luisjadiel.pkfiles.alerts.AlertsJob
 import com.luisjadiel.pkfiles.ui.AppNav
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import com.luisjadiel.pkfiles.ui.SettingsHolder
 import com.luisjadiel.pkfiles.ui.theme.PkFilesTheme
 import com.luisjadiel.pkfiles.ui.theme.isDark
@@ -77,6 +80,7 @@ class MainActivity : ComponentActivity() {
         if (hasAccess) (application as PkFilesApp).let {
             it.volumes.refresh()
             it.index.refresh()
+            it.appScope.launch(Dispatchers.IO) { runCatching { AlertsJob.check(it) } }
         }
     }
 

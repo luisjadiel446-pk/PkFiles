@@ -18,6 +18,10 @@ class SettingsHolder(private val store: SettingsStore) {
         private set
     var showHidden by mutableStateOf(store.showHidden)
         private set
+    var alertLowSpace by mutableStateOf(store.alertLowSpace)
+        private set
+    var alertDownloads by mutableStateOf(store.alertDownloads)
+        private set
     var trashRetentionDays by mutableStateOf(store.trashRetentionDays)
         private set
 
@@ -25,5 +29,7 @@ class SettingsHolder(private val store: SettingsStore) {
     fun updateViewMode(value: ViewMode) { store.viewMode = value; viewMode = value }
     fun updateSortMode(value: SortMode) { store.sortMode = value; sortMode = value }
     fun updateShowHidden(value: Boolean) { store.showHidden = value; showHidden = value }
+    fun updateAlertLowSpace(value: Boolean) { store.alertLowSpace = value; alertLowSpace = value }
+    fun updateAlertDownloads(value: Boolean) { store.alertDownloads = value; alertDownloads = value }
     fun updateTrashDays(value: Int) { store.trashRetentionDays = value; trashRetentionDays = store.trashRetentionDays }
 }

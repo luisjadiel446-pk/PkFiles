@@ -23,6 +23,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import com.luisjadiel.pkfiles.ops.OperationService
+import com.luisjadiel.pkfiles.alerts.AlertsJob
+import com.luisjadiel.pkfiles.restricted.ShizukuAccess
 
 /** Guarda en SharedPreferences los favoritos y los ajustes. */
 class SharedPrefsStore(context: Context) : KeyValueStore {
@@ -50,6 +52,7 @@ class PkFilesApp : Application() {
     val undo: UndoStack by lazy { UndoStack(files, trash) }
     val zip: ZipTools by lazy { ZipTools(root, ::extraRoots) }
     val listings = ListingCache()
+    val shizuku: ShizukuAccess by lazy { ShizukuAccess(this) }
     val index: IndexRepository by lazy { IndexRepository(root, File(cacheDir, "index.bin"), appScope, extraRoots = ::extraRoots) }
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val ops: OperationsManager by lazy { OperationsManager(appScope) }
@@ -63,10 +66,12 @@ class PkFilesApp : Application() {
         appScope.launch(Dispatchers.IO) {
             // Solo lo de días anteriores: ahora mismo se puede estar abriendo un archivo.
             val yesterday = System.currentTimeMillis() - 24 * 3600 * 1000
-            listOf("zip", "incoming").forEach { name ->
+            listOf("zip", "incoming", "restricted").forEach { name ->
                 File(cacheDir, name).listFiles()?.filter { it.lastModified() < yesterday }?.forEach { it.deleteRecursively() }
             }
             ThumbnailCache.trimDisk()
+            // En el proceso de Shizuku no hay nada que programar.
+            runCatching { AlertsJob.schedule(this@PkFilesApp) }
         }
         // Al terminar una operación, las listas se actualizan solas.
         appScope.launch { ops.state.map { it?.finished == true }.distinctUntilChanged().collect { if (it) index.refresh() } }

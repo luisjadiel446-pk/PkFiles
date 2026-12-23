@@ -38,3 +38,8 @@ La APK optimizada se genera en `app/build/outputs/apk/debug/app-debug.apk`. No e
 - `browser/`: controlador del explorador (también en Kotlin puro y con pruebas).
 - `ops/`: operaciones largas con progreso y servicio en primer plano.
 - `ui/`: pantallas de Compose.
+
+## Novedades 2.3
+- Android/data y Android/obb en **solo lectura** con [Shizuku](https://shizuku.rikka.app/download/) (se activa con depuración inalámbrica, sin root).
+- Un icono distinto por tipo de archivo y carpeta, e icono propio de la app.
+- Avisos: progreso de copias/ZIP, poco espacio libre y descargas nuevas.
