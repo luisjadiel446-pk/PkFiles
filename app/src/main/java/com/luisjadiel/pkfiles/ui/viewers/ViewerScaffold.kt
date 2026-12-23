@@ -39,8 +39,10 @@ fun ViewerScaffold(
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Atrás") } },
             actions = {
                 actions()
-                IconButton(onClick = { FileActions.share(context, listOf(file)) }) { Icon(Icons.Outlined.Share, contentDescription = "Compartir") }
-                IconButton(onClick = { FileActions.open(context, file) }) { Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = "Abrir con otra app") }
+                if (file.isAbsolute) {
+                    IconButton(onClick = { FileActions.share(context, listOf(file)) }) { Icon(Icons.Outlined.Share, contentDescription = "Compartir") }
+                    IconButton(onClick = { FileActions.open(context, file) }) { Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = "Abrir con otra app") }
+                }
             }
         )
     }) { padding -> Box(Modifier.padding(padding).fillMaxSize(), content = content) }

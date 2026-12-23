@@ -45,6 +45,12 @@ class BrowserControllerTest {
         fail("operación no terminó")
     }
 
+    @Test fun renamesTheSelectionInOrder() {
+        val b = file("b.txt"); val a = file("a.txt"); c.reload()
+        c.renameSelected("doc", listOf(b, a))
+        assertEquals(listOf("doc (1).txt", "doc (2).txt"), c.state.value.entries.map { it.name })
+    }
+
     @Test fun openingFolderLoadsEntries() {
         file("a/b.txt"); file("c.txt")
         c.reload(); assertEquals(listOf("a", "c.txt"), c.state.value.entries.map { it.name })

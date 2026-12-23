@@ -36,7 +36,8 @@ class TextDocumentTest {
         assertEquals(ViewerKind.TEXT, ViewerKind.of(File("Main.kt")))
         assertEquals(ViewerKind.TEXT, ViewerKind.of(File(".gitignore")))
         assertEquals(ViewerKind.ZIP, ViewerKind.of(File("a.zip")))
-        assertEquals(ViewerKind.EXTERNAL, ViewerKind.of(File("a.pdf")))
+        assertEquals(ViewerKind.PDF, ViewerKind.of(File("a.pdf")))
+        assertEquals(ViewerKind.EXTERNAL, ViewerKind.of(File("a.docx")))
     }
 
     private fun kinds(lines: List<String>, ext: String) =

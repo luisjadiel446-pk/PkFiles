@@ -61,13 +61,15 @@ fun ZipViewerScreen(app: PkFilesApp, file: File, onBack: () -> Unit, onOpenFile:
 
     ViewerScaffold(file, onBack, actions = {
         IconButton(onClick = {
-            val destination = file.parentFile ?: return@IconButton
+            // De un ZIP abierto desde otra app (copia temporal) se extrae a Descargas.
+            val temporary = file.path.startsWith(app.cacheDir.path)
+            val destination = (if (temporary) File(app.root, "Download") else file.parentFile) ?: return@IconButton
             val started = app.ops.run("Extrayendo") { progress, cancelled ->
                 app.zip.extract(file, destination, ConflictPolicy.KEEP_BOTH, progress, cancelled).also { done ->
                     done.onSuccess { app.undo.push(UndoAction.Copied(listOf(it))) }
                 }
             }
-            if (!started) toast("Ya hay una operación en curso")
+            toast(if (started) "Extrayendo en ${destination.name}" else "Ya hay una operación en curso")
         }) { Icon(Icons.Outlined.Unarchive, contentDescription = "Extraer todo") }
     }) {
         val all = result?.getOrNull()
