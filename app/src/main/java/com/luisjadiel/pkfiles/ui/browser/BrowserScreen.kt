@@ -4,6 +4,8 @@ package com.luisjadiel.pkfiles.ui.browser
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -93,7 +95,8 @@ fun BrowserScreen(
     startPath: String,
     initialQuery: String,
     settings: SettingsHolder,
-    onExit: () -> Unit
+    onExit: () -> Unit,
+    onOpenFile: (File) -> Unit
 ) {
     val start = remember(startPath) { if (startPath.isBlank()) app.root else File(startPath) }
     val vm: BrowserViewModel = viewModel(
@@ -193,7 +196,7 @@ fun BrowserScreen(
                 when {
                     selecting -> c.toggleSelect(entry.file)
                     entry.isDirectory -> c.open(entry.file)
-                    else -> FileActions.open(context, entry.file)
+                    else -> onOpenFile(entry.file)
                 }
             }
             if (s.entries.isEmpty()) {
@@ -257,7 +260,8 @@ fun BrowserScreen(
                 dialog = null
                 val file = d.entry.file
                 when (action) {
-                    Action.OPEN -> if (d.entry.isDirectory) c.open(file) else FileActions.open(context, file)
+                    Action.OPEN -> if (d.entry.isDirectory) c.open(file) else onOpenFile(file)
+                    Action.OPEN_WITH -> FileActions.open(context, file)
                     Action.SHARE -> FileActions.share(context, listOf(file))
                     Action.COPY -> dialog = BrowserDialog.Destination(listOf(file), moving = false)
                     Action.MOVE -> dialog = BrowserDialog.Destination(listOf(file), moving = true)
@@ -278,19 +282,19 @@ fun BrowserScreen(
 }
 
 private enum class Action(val label: String) {
-    OPEN("Abrir"), SHARE("Compartir"), COPY("Copiar a…"), MOVE("Mover a…"), RENAME("Renombrar"),
+    OPEN("Abrir"), OPEN_WITH("Abrir con otra app"), SHARE("Compartir"), COPY("Copiar a…"), MOVE("Mover a…"), RENAME("Renombrar"),
     FAVORITE("Favorito"), PROPERTIES("Propiedades"), COMPRESS("Comprimir en ZIP"), EXTRACT("Extraer aquí"), TRASH("Enviar a la papelera")
 }
 
 @Composable
 private fun ActionsDialog(entry: FileEntry, isFavorite: Boolean, onDismiss: () -> Unit, onAction: (Action) -> Unit) {
     val isZip = !entry.isDirectory && entry.file.extension.equals("zip", ignoreCase = true)
-    val actions = Action.values().filter { (it != Action.SHARE || !entry.isDirectory) && (it != Action.EXTRACT || isZip) }
+    val actions = Action.values().filter { ((it != Action.SHARE && it != Action.OPEN_WITH) || !entry.isDirectory) && (it != Action.EXTRACT || isZip) }
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(entry.name, maxLines = 1) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(0.dp)) {
                 actions.forEach { action ->
                     TextButton(onClick = { onAction(action) }, modifier = Modifier.fillMaxWidth()) {
                         val label = if (action == Action.FAVORITE) (if (isFavorite) "Quitar de favoritos" else "Añadir a favoritos") else action.label

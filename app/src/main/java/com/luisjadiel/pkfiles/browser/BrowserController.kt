@@ -5,6 +5,7 @@ import com.luisjadiel.pkfiles.data.FavoritesStore
 import com.luisjadiel.pkfiles.data.FileEntry
 import com.luisjadiel.pkfiles.data.FileRepository
 import com.luisjadiel.pkfiles.data.ItemSkippedException
+import com.luisjadiel.pkfiles.data.ListingCache
 import com.luisjadiel.pkfiles.data.OperationCancelledException
 import com.luisjadiel.pkfiles.data.SettingsStore
 import com.luisjadiel.pkfiles.data.TrashRepository
@@ -53,7 +54,9 @@ class BrowserController(
     private val scope: CoroutineScope,
     private val io: CoroutineDispatcher = Dispatchers.IO,
     private val debounceMillis: Long = 300,
-    startPath: File = root
+    startPath: File = root,
+    private val cache: ListingCache = ListingCache(),
+    private val onChanged: () -> Unit = {}
 ) {
     private val rootDir = root.canonicalFile
     private val _state = MutableStateFlow(BrowserUiState(path = startPath.canonicalFile, atRoot = startPath.canonicalFile == rootDir))
@@ -61,6 +64,7 @@ class BrowserController(
 
     private var loadJob: Job? = null
     private var searchJob: Job? = null
+    private var prefetchJob: Job? = null
 
     fun reload() {
         // Con una búsqueda activa, recargar significa repetir la búsqueda, no volver a la lista de la carpeta.
@@ -72,13 +76,19 @@ class BrowserController(
     }
 
     private fun refreshView() {
+        onChanged()
         if (_state.value.query.isNotBlank()) reload() else loadNow()
     }
 
     private fun loadNow() {
         val path = _state.value.path
         _state.update { it.copy(loading = true) }
-        val result = files.list(path, settings.showHidden)
+        val showHidden = settings.showHidden
+        cache.get(path, showHidden)?.let { cached ->
+            _state.update { s -> if (s.path != path || s.query.isNotEmpty()) s else s.copy(entries = cached, favorites = favorites.all().toSet()) }
+        }
+        val result = files.list(path, showHidden)
+        result.onSuccess { cache.put(path, showHidden, it) }
         _state.update { s ->
             // Si mientras tanto se cambió de carpeta o se empezó una búsqueda, este resultado ya no vale.
             if (s.path != path || s.query.isNotEmpty()) return@update s.copy(loading = false)
@@ -86,6 +96,19 @@ class BrowserController(
                 { s.copy(entries = it, loading = false, favorites = favorites.all().toSet()) },
                 { s.copy(entries = emptyList(), loading = false, message = UiMessage(it.message ?: "No se pudo leer esta carpeta")) }
             )
+        }
+        result.onSuccess { prefetch(it, showHidden) }
+    }
+
+    /** Deja leídas las primeras subcarpetas para que abran al instante. */
+    private fun prefetch(entries: List<FileEntry>, showHidden: Boolean) {
+        prefetchJob?.cancel()
+        prefetchJob = scope.launch(io) {
+            for (entry in entries.asSequence().filter { it.isDirectory }.take(12)) {
+                if (!isActive) break
+                if (cache.get(entry.file, showHidden) != null) continue
+                files.list(entry.file, showHidden).onSuccess { cache.put(entry.file, showHidden, it) }
+            }
         }
     }
 
@@ -95,7 +118,8 @@ class BrowserController(
             _state.update { it.copy(message = UiMessage("Esa carpeta está fuera del almacenamiento permitido")) }
             return
         }
-        _state.update { it.copy(path = target, atRoot = target == rootDir, selection = emptySet(), query = "") }
+        val cached = cache.get(target, settings.showHidden).orEmpty()
+        _state.update { it.copy(path = target, atRoot = target == rootDir, selection = emptySet(), query = "", entries = cached) }
         reload()
     }
 

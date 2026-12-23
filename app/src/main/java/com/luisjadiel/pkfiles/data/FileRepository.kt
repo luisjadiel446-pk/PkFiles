@@ -5,6 +5,7 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.nio.file.Files
 import java.nio.file.LinkOption
+import java.nio.file.attribute.BasicFileAttributes
 
 data class FileEntry(
     val file: File,
@@ -258,7 +259,12 @@ class FileRepository(private val storageRoot: File) {
         return canonical
     }
 
-    private fun File.toEntry() = FileEntry(this, name, isDirectory, length(), lastModified())
+    private fun File.toEntry(): FileEntry = try {
+        val attrs = Files.readAttributes(toPath(), BasicFileAttributes::class.java)
+        FileEntry(this, name, attrs.isDirectory, if (attrs.isDirectory) 0 else attrs.size(), attrs.lastModifiedTime().toMillis())
+    } catch (_: java.io.IOException) {
+        FileEntry(this, name, false, 0, 0)
+    }
 
     private fun String.isValidChildName(): Boolean =
         isNotBlank() && this != "." && this != ".." && !contains('/') && !contains('\\')
@@ -267,7 +273,7 @@ class FileRepository(private val storageRoot: File) {
         const val TRASH_DIR_NAME = ".PkFiles-trash"
 
         private val ENTRY_ORDER: Comparator<FileEntry> =
-            compareByDescending<FileEntry> { it.isDirectory }.thenBy { it.name.lowercase() }
+            compareByDescending<FileEntry> { it.isDirectory }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.name }
 
         internal fun isSymlink(file: File): Boolean = Files.isSymbolicLink(file.toPath())
 

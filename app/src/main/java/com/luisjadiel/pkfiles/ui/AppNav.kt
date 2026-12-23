@@ -40,6 +40,11 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.luisjadiel.pkfiles.PkFilesApp
+import com.luisjadiel.pkfiles.data.ViewerKind
+import com.luisjadiel.pkfiles.ui.viewers.ImageViewerScreen
+import com.luisjadiel.pkfiles.ui.viewers.MediaScreen
+import com.luisjadiel.pkfiles.ui.viewers.TextViewerScreen
+import com.luisjadiel.pkfiles.ui.viewers.ZipViewerScreen
 import com.luisjadiel.pkfiles.ui.browser.BrowserScreen
 import com.luisjadiel.pkfiles.ui.categories.CategoriesScreen
 import com.luisjadiel.pkfiles.ui.categories.CategoryFilesScreen
@@ -78,6 +83,13 @@ fun AppNav(app: PkFilesApp, settings: SettingsHolder) {
 
     fun openBrowser(path: String, query: String = "") {
         nav.navigate("browser?path=${Uri.encode(path)}&q=${Uri.encode(query)}")
+    }
+
+    // Imágenes, video, audio, texto, código y ZIP se abren dentro de la app.
+    fun openFile(file: File) {
+        val kind = ViewerKind.of(file)
+        if (kind == ViewerKind.EXTERNAL) FileActions.open(context, file)
+        else nav.navigate("view/${kind.name}?path=${Uri.encode(file.path)}")
     }
 
     LaunchedEffect(message) {
@@ -142,12 +154,12 @@ fun AppNav(app: PkFilesApp, settings: SettingsHolder) {
                     )
                 }
                 composable("cleanup") { CleanupScreen(vm, app.root, onOpenTrash = { nav.navigate("trash") }) }
-                composable("recents") { RecentsScreen(vm, onOpenFolder = { openBrowser(it.path) }) }
+                composable("recents") { RecentsScreen(vm, onOpenFolder = { openBrowser(it.path) }, onOpenFile = ::openFile) }
                 composable("settings") { SettingsScreen(settings, version) }
                 composable("category/{key}", arguments = listOf(navArgument("key") { type = NavType.StringType })) { back ->
                     CategoryFilesScreen(
                         key = back.arguments?.getString("key") ?: "IMAGES", vm = vm,
-                        onBack = { nav.popBackStack() }, onOpenFolder = { openBrowser(it.path) }
+                        onBack = { nav.popBackStack() }, onOpenFolder = { openBrowser(it.path) }, onOpenFile = ::openFile
                     )
                 }
                 composable("trash") { TrashScreen(vm, settings.trashRetentionDays, onBack = { nav.popBackStack() }) }
@@ -163,8 +175,25 @@ fun AppNav(app: PkFilesApp, settings: SettingsHolder) {
                         startPath = back.arguments?.getString("path") ?: "",
                         initialQuery = back.arguments?.getString("q") ?: "",
                         settings = settings,
-                        onExit = { nav.popBackStack() }
+                        onExit = { nav.popBackStack() },
+                        onOpenFile = ::openFile
                     )
+                }
+                composable(
+                    "view/{kind}?path={path}",
+                    arguments = listOf(
+                        navArgument("kind") { type = NavType.StringType },
+                        navArgument("path") { type = NavType.StringType; defaultValue = "" }
+                    )
+                ) { back ->
+                    val file = File(back.arguments?.getString("path") ?: "")
+                    val close: () -> Unit = { nav.popBackStack() }
+                    when (back.arguments?.getString("kind")) {
+                        ViewerKind.IMAGE.name -> ImageViewerScreen(file, close)
+                        ViewerKind.MEDIA.name -> MediaScreen(file, close)
+                        ViewerKind.ZIP.name -> ZipViewerScreen(app, file, close, onOpenFile = ::openFile)
+                        else -> TextViewerScreen(file, close)
+                    }
                 }
             }
             ops?.let { state ->
