@@ -68,6 +68,8 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         hasAccess = Environment.isExternalStorageManager()
+        // Se lee el almacenamiento por adelantado; otras apps pueden haber cambiado archivos.
+        if (hasAccess) (application as PkFilesApp).index.refresh()
     }
 
     private fun openAccessSettings() {

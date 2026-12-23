@@ -46,7 +46,7 @@ private fun sizeOf(file: File): Long = when {
 fun CleanupScreen(vm: MainViewModel, root: File, onOpenTrash: () -> Unit) {
     val state by vm.cleanup.collectAsStateWithLifecycle()
     var selected by remember { mutableStateOf(setOf<File>()) }
-    LaunchedEffect(Unit) { if (!state.scanned && !state.scanning) vm.scanCleanup() }
+    LaunchedEffect(Unit) { if (!state.scanning) vm.scanCleanup() }
 
     fun toggle(file: File) { selected = if (file in selected) selected - file else selected + file }
 

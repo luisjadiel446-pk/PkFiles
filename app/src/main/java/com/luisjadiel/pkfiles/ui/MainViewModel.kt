@@ -5,11 +5,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.luisjadiel.pkfiles.PkFilesApp
 import com.luisjadiel.pkfiles.browser.UiMessage
-import com.luisjadiel.pkfiles.data.CategoryScanner
 import com.luisjadiel.pkfiles.data.CleanupScanner
 import com.luisjadiel.pkfiles.data.FileCategory
 import com.luisjadiel.pkfiles.data.FileEntry
-import com.luisjadiel.pkfiles.data.RecentFiles
+import com.luisjadiel.pkfiles.data.FileIndex
+import com.luisjadiel.pkfiles.data.IndexedFile
 import com.luisjadiel.pkfiles.data.StorageBreakdown
 import com.luisjadiel.pkfiles.data.StorageStats
 import com.luisjadiel.pkfiles.data.TrashItem
@@ -17,7 +17,14 @@ import com.luisjadiel.pkfiles.data.UndoAction
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -36,16 +43,26 @@ data class CleanupState(
 
 /** Estado compartido por Inicio, Categorías, Limpieza, Recientes y Papelera. */
 class MainViewModel(private val app: PkFilesApp) : ViewModel() {
-    private val _stats = MutableStateFlow<StorageBreakdown?>(null)
-    val stats: StateFlow<StorageBreakdown?> = _stats
+    private val index = app.index.files.filterNotNull()
+
+    // Todo sale del mismo índice y queda preparado antes de abrir cada pantalla.
+    val stats: StateFlow<StorageBreakdown?> = index.map {
+        val stat = StatFs(app.root.path)
+        StorageStats.from(it, stat.blockCountLong * stat.blockSizeLong, stat.availableBytes)
+    }.flowOn(Dispatchers.IO).stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** null mientras no haya ningún índice. */
+    val categories: StateFlow<Map<FileCategory, List<FileEntry>>?> = index.map { files ->
+        FileIndex.byCategory(files).mapValues { entry -> entry.value.map(::toEntry) }
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    val recents: StateFlow<List<FileEntry>?> = index.map { FileIndex.recent(it).map(::toEntry) }
+        .flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
     private val _folders = MutableStateFlow<List<FolderInfo>>(emptyList())
     val folders: StateFlow<List<FolderInfo>> = _folders
-    private val _recents = MutableStateFlow<List<FileEntry>>(emptyList())
-    val recents: StateFlow<List<FileEntry>> = _recents
-    private val _category = MutableStateFlow<List<FileEntry>>(emptyList())
-    val category: StateFlow<List<FileEntry>> = _category
-    private val _loading = MutableStateFlow(false)
-    val loading: StateFlow<Boolean> = _loading
+    private val _favorites = MutableStateFlow<List<FileEntry>>(emptyList())
+    val favorites: StateFlow<List<FileEntry>> = _favorites
     private val _cleanup = MutableStateFlow(CleanupState())
     val cleanup: StateFlow<CleanupState> = _cleanup
     private val _trash = MutableStateFlow<List<TrashItem>>(emptyList())
@@ -53,75 +70,58 @@ class MainViewModel(private val app: PkFilesApp) : ViewModel() {
     private val _message = MutableStateFlow<UiMessage?>(null)
     val message: StateFlow<UiMessage?> = _message
 
-    private var statsJob: Job? = null
-    private var listJob: Job? = null
+    private var favoritesJob: Job? = null
     private var cleanupJob: Job? = null
 
     init {
+        refreshHome()
+        loadFavorites()
+        refreshTrash()
         viewModelScope.launch(Dispatchers.IO) { app.trash.purgeOlderThan(app.settings.trashRetentionDays) }
+        // La limpieza se analiza por adelantado, cuando ya ha cargado lo principal.
+        viewModelScope.launch {
+            index.first()
+            delay(3000)
+            if (cleanupJob == null) scanCleanup()
+        }
     }
 
     fun consumeMessage() = _message.update { null }
 
+    fun refreshIndex() = app.index.refresh()
+
     fun refreshHome() {
-        statsJob?.cancel()
-        statsJob = viewModelScope.launch(Dispatchers.IO) {
-            val stat = StatFs(app.root.path)
-            val job = coroutineContext[Job]
-            val breakdown = StorageStats.compute(
-                app.root, stat.blockCountLong * stat.blockSizeLong, stat.availableBytes, isCancelled = { job?.isActive == false }
-            )
-            ensureActive() // un cálculo cancelado está incompleto: no se publica
-            _stats.value = breakdown
-        }
+        app.index.refresh()
         viewModelScope.launch(Dispatchers.IO) {
             val names = mapOf(
                 "Download" to "Descargas", "DCIM" to "DCIM / Cámara", "Documents" to "Documentos", "Pictures" to "Imágenes",
                 "Movies" to "Videos", "Music" to "Música", "WhatsApp" to "WhatsApp", "Android" to "Android"
             )
-            _folders.value = names.mapNotNull { (folder, label) ->
+            val found = names.mapNotNull { (folder, label) ->
                 // En Android 11 o superior WhatsApp suele guardar en Android/media.
                 val modern = File(app.root, "Android/media/com.whatsapp/WhatsApp")
                 val file = if (folder == "WhatsApp" && modern.isDirectory) modern else File(app.root, folder)
                 if (file.isDirectory) FolderInfo(file, label, file.list()?.size ?: 0, file.lastModified()) else null
             }
+            _folders.value = found
+            // Las carpetas principales se leen antes de que se toquen.
+            val showHidden = app.settings.showHidden
+            (listOf(app.root) + found.map { it.file }).forEach { folder ->
+                app.files.list(folder, showHidden).onSuccess { app.listings.put(folder, showHidden, it) }
+            }
         }
     }
 
-    private fun toEntries(files: List<File>) = files.map { FileEntry(it, it.name, it.isDirectory, it.length(), it.lastModified()) }
-
-    fun loadCategory(category: FileCategory) {
-        listJob?.cancel()
-        _category.value = emptyList()
-        _loading.value = true
-        listJob = viewModelScope.launch(Dispatchers.IO) {
-            val job = coroutineContext[Job]
-            val found = toEntries(CategoryScanner.scan(app.root, category, isCancelled = { job?.isActive == false }))
-            ensureActive()
-            _category.value = found
-            _loading.value = false
-        }
-    }
+    private fun toEntry(file: IndexedFile): FileEntry =
+        FileEntry(File(file.path), file.path.substringAfterLast('/'), false, file.size, file.modified)
 
     fun loadFavorites() {
-        listJob?.cancel()
-        _loading.value = false
-        listJob = viewModelScope.launch(Dispatchers.IO) {
-            val found = toEntries(app.favorites.all().map { File(it) }.filter { it.exists() })
+        favoritesJob?.cancel()
+        favoritesJob = viewModelScope.launch(Dispatchers.IO) {
+            val found = app.favorites.all().map { File(it) }.filter { it.exists() }
+                .map { FileEntry(it, it.name, it.isDirectory, it.length(), it.lastModified()) }
             ensureActive()
-            _category.value = found
-        }
-    }
-
-    fun loadRecents() {
-        listJob?.cancel()
-        _loading.value = true
-        listJob = viewModelScope.launch(Dispatchers.IO) {
-            val job = coroutineContext[Job]
-            val found = toEntries(RecentFiles.scan(app.root, isCancelled = { job?.isActive == false }))
-            ensureActive()
-            _recents.value = found
-            _loading.value = false
+            _favorites.value = found
         }
     }
 
@@ -132,7 +132,7 @@ class MainViewModel(private val app: PkFilesApp) : ViewModel() {
             val cancelled = { job?.isActive == false }
             val scanner = CleanupScanner(app.root)
             fun publish(change: (CleanupState) -> CleanupState) { ensureActive(); _cleanup.update(change) }
-            publish { CleanupState(scanning = true) }
+            publish { it.copy(scanning = true) }
             val large = scanner.largeFiles(isCancelled = cancelled)
             publish { it.copy(large = large) }
             val apks = scanner.oldApks()
@@ -161,6 +161,7 @@ class MainViewModel(private val app: PkFilesApp) : ViewModel() {
             val done = mutableSetOf<File>()
             files.forEach { f -> app.trash.moveToTrash(f).onSuccess { ids += it.id; done += f } }
             if (ids.isNotEmpty()) app.undo.push(UndoAction.Trashed(ids))
+            app.index.refresh()
             _cleanup.update { s ->
                 s.copy(
                     large = s.large - done, apks = s.apks - done, emptyFolders = s.emptyFolders - done,
@@ -181,6 +182,7 @@ class MainViewModel(private val app: PkFilesApp) : ViewModel() {
                 { _message.value = UiMessage(it.message ?: "No se pudo deshacer") }
             )
             refreshTrash()
+            app.index.refresh()
         }
     }
 
@@ -195,6 +197,7 @@ class MainViewModel(private val app: PkFilesApp) : ViewModel() {
                 { _message.value = UiMessage(it.message ?: "No se pudo restaurar") }
             )
             _trash.value = app.trash.list()
+            app.index.refresh()
         }
     }
 

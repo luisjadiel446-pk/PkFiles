@@ -23,11 +23,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.luisjadiel.pkfiles.data.FileCategory
-import com.luisjadiel.pkfiles.ui.FileActions
 import com.luisjadiel.pkfiles.ui.MainViewModel
 import com.luisjadiel.pkfiles.ui.components.CategoryTile
 import com.luisjadiel.pkfiles.ui.components.FileRow
@@ -56,14 +54,13 @@ fun CategoriesScreen(onOpenCategory: (String) -> Unit, onOpenTrash: () -> Unit) 
 /** Lista todos los archivos de una categoría (o los favoritos). Tocar el icono de carpeta abre la carpeta que lo contiene. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CategoryFilesScreen(key: String, vm: MainViewModel, onBack: () -> Unit, onOpenFolder: (File) -> Unit) {
-    val entries by vm.category.collectAsStateWithLifecycle()
-    val loading by vm.loading.collectAsStateWithLifecycle()
-    val context = LocalContext.current
+fun CategoryFilesScreen(key: String, vm: MainViewModel, onBack: () -> Unit, onOpenFolder: (File) -> Unit, onOpenFile: (File) -> Unit) {
+    val categories by vm.categories.collectAsStateWithLifecycle()
+    val favorites by vm.favorites.collectAsStateWithLifecycle()
+    val found = if (key == "FAVORITES") favorites else categories?.get(FileCategory.valueOf(key))
+    val entries = found.orEmpty()
     val title = categoryTiles.firstOrNull { it.key == key }?.label ?: "Archivos"
-    LaunchedEffect(key) {
-        if (key == "FAVORITES") vm.loadFavorites() else vm.loadCategory(FileCategory.valueOf(key))
-    }
+    LaunchedEffect(key) { if (key == "FAVORITES") vm.loadFavorites() else vm.refreshIndex() }
     Scaffold(topBar = {
         TopAppBar(
             title = { Text(title) },
@@ -73,7 +70,7 @@ fun CategoryFilesScreen(key: String, vm: MainViewModel, onBack: () -> Unit, onOp
         Column(Modifier.padding(padding)) {
             if (entries.isEmpty()) {
                 Text(
-                    if (loading) "Buscando…" else "No hay archivos en esta categoría",
+                    if (found == null) "Buscando…" else "No hay archivos en esta categoría",
                     modifier = Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -81,7 +78,7 @@ fun CategoryFilesScreen(key: String, vm: MainViewModel, onBack: () -> Unit, onOp
                 items(entries, key = { it.file.path }) { entry ->
                     FileRow(
                         entry = entry, selected = false, favorite = false,
-                        onClick = { if (entry.isDirectory) onOpenFolder(entry.file) else FileActions.open(context, entry.file) },
+                        onClick = { if (entry.isDirectory) onOpenFolder(entry.file) else onOpenFile(entry.file) },
                         onLongClick = { entry.file.parentFile?.let(onOpenFolder) },
                         onMenu = { entry.file.parentFile?.let(onOpenFolder) }
                     )
