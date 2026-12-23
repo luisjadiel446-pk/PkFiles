@@ -6,6 +6,9 @@ import android.content.SharedPreferences
 import android.os.Environment
 import com.luisjadiel.pkfiles.data.FavoritesStore
 import com.luisjadiel.pkfiles.data.FileRepository
+import com.luisjadiel.pkfiles.data.IndexRepository
+import com.luisjadiel.pkfiles.data.ListingCache
+import com.luisjadiel.pkfiles.ui.components.ThumbnailCache
 import com.luisjadiel.pkfiles.data.KeyValueStore
 import com.luisjadiel.pkfiles.data.SettingsStore
 import com.luisjadiel.pkfiles.data.TrashRepository
@@ -37,6 +40,8 @@ class PkFilesApp : Application() {
     val trash: TrashRepository by lazy { TrashRepository(root) }
     val undo: UndoStack by lazy { UndoStack(files, trash) }
     val zip: ZipTools by lazy { ZipTools(root) }
+    val listings = ListingCache()
+    val index: IndexRepository by lazy { IndexRepository(root, File(cacheDir, "index.bin"), appScope) }
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val ops: OperationsManager by lazy { OperationsManager(appScope) }
     private val prefs: SharedPrefsStore by lazy { SharedPrefsStore(this) }
@@ -45,6 +50,13 @@ class PkFilesApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        ThumbnailCache.init(File(cacheDir, "thumbs"))
+        appScope.launch(Dispatchers.IO) {
+            File(cacheDir, "zip").deleteRecursively()
+            ThumbnailCache.trimDisk()
+        }
+        // Al terminar una operación, las listas se actualizan solas.
+        appScope.launch { ops.state.map { it?.finished == true }.distinctUntilChanged().collect { if (it) index.refresh() } }
         // Al empezar una operación larga, se muestra la notificación de progreso (servicio en primer plano).
         CoroutineScope(SupervisorJob() + Dispatchers.Main).launch {
             ops.state.map { it != null && !it.finished }.distinctUntilChanged().collect { running ->

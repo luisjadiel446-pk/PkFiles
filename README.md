@@ -12,6 +12,8 @@ Explorador de archivos nativo para Android, en español, con diseño moderno (Je
 - **ZIP:** comprimir y extraer, con protección contra rutas maliciosas dentro del archivo.
 - **Limpieza:** archivos grandes, duplicados (por contenido), carpetas vacías e instaladores APK. Todo pasa primero por la papelera.
 - **Recientes, favoritos, propiedades y archivos de texto nuevos.**
+- **Visores integrados:** imágenes (deslizar y ampliar), video y audio, texto y código (colores, búsqueda) y ZIP sin extraerlo.
+- **Cargas rápidas:** índice guardado en el teléfono, carpetas precargadas y miniaturas en caché.
 
 ## Acceso
 
@@ -22,10 +24,10 @@ Android exige habilitar el permiso especial **Administrar todos los archivos** d
 Requisitos: JDK 17, Android SDK Platform 35, Build Tools 35.0.0 y Android Gradle Plugin 8.7.3 o compatible.
 
 ```sh
-./gradlew :app:testDebugUnitTest :app:assembleDebug
+./gradlew :app:testDebugUnitTest :app:assembleRelease
 ```
 
-La APK de depuración se genera en `app/build/outputs/apk/debug/app-debug.apk`. No está firmada para distribución en Play Store. El workflow de GitHub (`.github/workflows/android.yml`) hace lo mismo en cada push.
+La APK optimizada se genera en `app/build/outputs/apk/release/app-release.apk`. No está firmada para distribución en Play Store. El workflow de GitHub (`.github/workflows/android.yml`) hace lo mismo en cada push.
 
 ## Estructura
 
