@@ -1,3 +1,8 @@
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
     <external-path name="shared_storage" path="." />
+    <!-- Tarjetas SD y unidades USB -->
+    <root-path name="removable" path="storage/" />
+    <cache-path name="zip_previews" path="zip/" />
+    <cache-path name="incoming" path="incoming/" />
+    <cache-path name="restricted" path="restricted/" />
 </paths>
