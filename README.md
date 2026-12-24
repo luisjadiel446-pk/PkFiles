@@ -40,6 +40,10 @@ La APK optimizada se genera en `app/build/outputs/apk/debug/app-debug.apk`. No e
 - `ui/`: pantallas de Compose.
 
 ## Novedades 2.3
-- Android/data y Android/obb en **solo lectura** con [Shizuku](https://shizuku.rikka.app/download/) (se activa con depuración inalámbrica, sin root).
+- Android/data y Android/obb con [Shizuku](https://shizuku.rikka.app/download/) (se activa con depuración inalámbrica, sin root).
 - Un icono distinto por tipo de archivo y carpeta, e icono propio de la app.
 - Avisos: progreso de copias/ZIP, poco espacio libre y descargas nuevas.
+
+## Novedades 2.4
+- Con Shizuku se pueden modificar Android/data y obb: editar texto, copiar, mover, renombrar, crear carpetas y borrar.
+- Antes de editar, reemplazar o borrar se guarda una copia en `PkFiles-Copias` (al borrar se puede desmarcar).

@@ -3,6 +3,24 @@ package com.luisjadiel.pkfiles.ui
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import android.os.ParcelFileDescriptor
+import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.Alignment
+import com.luisjadiel.pkfiles.ui.components.FolderPickerDialog
+import com.luisjadiel.pkfiles.ui.components.TextInputDialog
+import com.luisjadiel.pkfiles.ui.viewers.TextEditorScreen
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -72,12 +90,61 @@ fun RestrictedScreen(app: PkFilesApp, startPath: String, onExit: () -> Unit, onO
         val parent = File(path).parent
         if (path == start.path || parent == null || !RestrictedPaths.isAllowed(parent)) onExit() else path = parent
     }
+    // Archivo que se está editando: se edita una copia y al guardar se escribe en el original.
+    var editTarget by rememberSaveable { mutableStateOf<String?>(null) }
+    var editCopy by rememberSaveable { mutableStateOf<String?>(null) }
+    var version by remember { mutableStateOf(0) }
+    var menu by remember { mutableStateOf<RestrictedItem?>(null) }
+    var dialog by remember { mutableStateOf<RestrictedDialog?>(null) }
+    var clipboard by rememberSaveable { mutableStateOf<String?>(null) }
+    var cutting by rememberSaveable { mutableStateOf(false) }
+
+    /** Ejecuta un cambio, avisa del resultado y vuelve a leer la carpeta. */
+    fun change(done: String, block: () -> Result<Unit>) {
+        opening = true
+        scope.launch {
+            val result = withContext(Dispatchers.IO) { block() }
+            Toast.makeText(context, result.exceptionOrNull()?.message ?: done, Toast.LENGTH_LONG).show()
+            opening = false
+            version++
+        }
+    }
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val folder = File(path)
+            change("Archivo copiado aquí") {
+                runCatching {
+                    val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                        ?.use { if (it.moveToFirst()) it.getString(0) else null } ?: "archivo"
+                    val target = File(folder, name.replace('/', '_'))
+                    val source = checkNotNull(context.contentResolver.openFileDescriptor(uri, "r")) { "No se pudo abrir" }
+                    // Si ya existe, se reemplaza y queda una copia del anterior.
+                    app.shizuku.write(target, source, backup = true).getOrThrow()
+                }
+            }
+        }
+    }
+
+    val editing = editTarget
+    val copy = editCopy
+    if (editing != null && copy != null) {
+        TextEditorScreen(
+            File(copy),
+            afterSave = { saved ->
+                app.shizuku.write(
+                    File(editing), ParcelFileDescriptor.open(saved, ParcelFileDescriptor.MODE_READ_ONLY), backup = true
+                ).isSuccess
+            }
+        ) { editTarget = null; editCopy = null; version++ }
+        return
+    }
     BackHandler { up() }
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         TextButton(onClick = ::up) { Text("‹ Atrás") }
         Column(Modifier.padding(horizontal = 16.dp)) {
-            Text("Carpetas protegidas (solo lectura)", style = MaterialTheme.typography.titleLarge)
+            Text("Carpetas protegidas", style = MaterialTheme.typography.titleLarge)
             Text(
                 path.removePrefix(app.root.path).trimStart('/'),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -92,8 +159,22 @@ fun RestrictedScreen(app: PkFilesApp, startPath: String, onExit: () -> Unit, onO
                             TextButton(onClick = { path = File(app.root, "Android/$name").path }) { Text("Android/$name") }
                         }
                     }
+                    Row(Modifier.horizontalScroll(rememberScrollState())) {
+                        TextButton(enabled = !opening, onClick = { dialog = RestrictedDialog.NewFolder }) { Text("Nueva carpeta") }
+                        TextButton(enabled = !opening, onClick = { picker.launch(arrayOf("*/*")) }) { Text("Traer archivo") }
+                        val held = clipboard
+                        if (held != null) {
+                            TextButton(enabled = !opening, onClick = {
+                                val source = File(held)
+                                val folder = File(path)
+                                val move = cutting
+                                clipboard = null
+                                change(if (move) "Movido" else "Copiado") { app.shizuku.transfer(source, folder, move) }
+                            }) { Text("Pegar aquí") }
+                        }
+                    }
                 }
-                val listing by produceState<Result<List<RestrictedItem>>?>(null, path) {
+                val listing by produceState<Result<List<RestrictedItem>>?>(null, path, version) {
                     value = null
                     value = withContext(Dispatchers.IO) { app.shizuku.list(File(path)) }
                 }
@@ -126,6 +207,33 @@ fun RestrictedScreen(app: PkFilesApp, startPath: String, onExit: () -> Unit, onO
                                 headlineContent = { Text(item.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                 supportingContent = {
                                     Text((if (item.isDirectory) "Carpeta" else Format.size(item.size)) + " • " + Format.date(item.modified))
+                                },
+                                trailingContent = {
+                                    Box {
+                                        IconButton(enabled = !opening, onClick = { menu = item }) {
+                                            Icon(Icons.Outlined.MoreVert, contentDescription = "Opciones")
+                                        }
+                                        DropdownMenu(expanded = menu == item, onDismissRequest = { menu = null }) {
+                                            if (!item.isDirectory && ViewerKind.of(file) == ViewerKind.TEXT) {
+                                                MenuAction("Editar texto") {
+                                                    menu = null
+                                                    opening = true
+                                                    scope.launch {
+                                                        withContext(Dispatchers.IO) { app.shizuku.copyForViewing(file) }
+                                                            .onSuccess { editCopy = it.path; editTarget = file.path }
+                                                            .onFailure { Toast.makeText(context, it.message ?: "No se pudo abrir", Toast.LENGTH_SHORT).show() }
+                                                        opening = false
+                                                    }
+                                                }
+                                            }
+                                            MenuAction("Copiar a mi almacenamiento") { menu = null; dialog = RestrictedDialog.Export(file, move = false) }
+                                            MenuAction("Mover a mi almacenamiento") { menu = null; dialog = RestrictedDialog.Export(file, move = true) }
+                                            MenuAction("Copiar") { menu = null; clipboard = file.path; cutting = false }
+                                            MenuAction("Cortar") { menu = null; clipboard = file.path; cutting = true }
+                                            MenuAction("Renombrar") { menu = null; dialog = RestrictedDialog.Rename(file) }
+                                            MenuAction("Borrar") { menu = null; dialog = RestrictedDialog.Delete(file) }
+                                        }
+                                    }
                                 }
                             )
                         }
@@ -159,4 +267,65 @@ fun RestrictedScreen(app: PkFilesApp, startPath: String, onExit: () -> Unit, onO
             }
         }
     }
+
+    when (val current = dialog) {
+        null -> Unit
+        RestrictedDialog.NewFolder -> TextInputDialog(
+            "Nueva carpeta", label = "Nombre", confirmLabel = "Crear",
+            onConfirm = { name -> dialog = null; val folder = File(path); change("Carpeta creada") { app.shizuku.mkdir(folder, name) } },
+            onDismiss = { dialog = null }
+        )
+        is RestrictedDialog.Rename -> TextInputDialog(
+            "Renombrar", initial = current.file.name, label = "Nombre", confirmLabel = "Renombrar",
+            onConfirm = { name -> dialog = null; change("Renombrado") { app.shizuku.rename(current.file, name) } },
+            onDismiss = { dialog = null }
+        )
+        is RestrictedDialog.Delete -> {
+            var backup by remember(current) { mutableStateOf(true) }
+            AlertDialog(
+                onDismissRequest = { dialog = null },
+                title = { Text("¿Borrar “${current.file.name}”?") },
+                text = {
+                    Column {
+                        Text("Puede dañar la app o el juego y hacerte perder datos.")
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(checked = backup, onCheckedChange = { backup = it })
+                            Text("Guardar copia en PkFiles-Copias")
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        dialog = null
+                        val keep = backup
+                        change("Borrado") { app.shizuku.delete(current.file, keep) }
+                    }) { Text("Borrar") }
+                },
+                dismissButton = { TextButton(onClick = { dialog = null }) { Text("Cancelar") } }
+            )
+        }
+        is RestrictedDialog.Export -> FolderPickerDialog(
+            files = app.files, root = app.root, start = app.root,
+            title = if (current.move) "Mover a (se quita de la app)" else "Copiar a",
+            confirmLabel = if (current.move) "Mover aquí" else "Copiar aquí",
+            onPick = { folder ->
+                dialog = null
+                change(if (current.move) "Movido" else "Copiado") { app.shizuku.transfer(current.file, folder, current.move) }
+            },
+            onDismiss = { dialog = null }
+        )
+    }
 }
+
+@Composable
+private fun MenuAction(label: String, onClick: () -> Unit) {
+    DropdownMenuItem(text = { Text(label) }, onClick = onClick)
+}
+
+private sealed interface RestrictedDialog {
+    object NewFolder : RestrictedDialog
+    data class Rename(val file: File) : RestrictedDialog
+    data class Delete(val file: File) : RestrictedDialog
+    data class Export(val file: File, val move: Boolean) : RestrictedDialog
+}
+

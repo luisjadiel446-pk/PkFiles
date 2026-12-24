@@ -162,7 +162,7 @@ fun HomeScreen(
                     ListItem(
                         leadingContent = { Icon(Icons.Outlined.Folder, contentDescription = null, tint = PkColors.Folder) },
                         headlineContent = { Text("Android/data y obb") },
-                        supportingContent = { Text("Solo lectura, con Shizuku") }
+                        supportingContent = { Text("Ver y modificar con Shizuku") }
                     )
                 }
                 Spacer(Modifier.height(16.dp))

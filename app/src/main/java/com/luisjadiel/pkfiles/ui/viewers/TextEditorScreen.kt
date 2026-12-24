@@ -47,7 +47,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** El texto vive aquí para no perderlo al girar la pantalla. */
-class EditorViewModel(private val file: File) : ViewModel() {
+class EditorViewModel(private val file: File, private val afterSave: (File) -> Boolean) : ViewModel() {
     var original by mutableStateOf<EditableText?>(null)
         private set
     var text by mutableStateOf("")
@@ -70,7 +70,7 @@ class EditorViewModel(private val file: File) : ViewModel() {
     fun save(onResult: (Boolean) -> Unit) {
         val content = original?.copy(text = text) ?: return
         viewModelScope.launch {
-            val saved = withContext(Dispatchers.IO) { runCatching { TextDocument.save(file, content) }.isSuccess }
+            val saved = withContext(Dispatchers.IO) { runCatching { TextDocument.save(file, content); afterSave(file) }.getOrDefault(false) }
             if (saved) original = content
             onResult(saved)
         }
@@ -78,8 +78,8 @@ class EditorViewModel(private val file: File) : ViewModel() {
 }
 
 @Composable
-fun TextEditorScreen(file: File, onClose: () -> Unit) {
-    val vm: EditorViewModel = viewModel(key = "edit:${file.path}", factory = viewModelFactory { initializer { EditorViewModel(file) } })
+fun TextEditorScreen(file: File, afterSave: (File) -> Boolean = { true }, onClose: () -> Unit) {
+    val vm: EditorViewModel = viewModel(key = "edit:${file.path}", factory = viewModelFactory { initializer { EditorViewModel(file, afterSave) } })
     val context = LocalContext.current
     var confirm by remember { mutableStateOf(false) }
     // Al volver a entrar se lee otra vez, salvo que haya cambios sin guardar.

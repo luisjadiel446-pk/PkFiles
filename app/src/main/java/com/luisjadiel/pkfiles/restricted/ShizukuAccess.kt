@@ -79,6 +79,21 @@ class ShizukuAccess(private val context: Context) {
             .mapNotNull(RestrictedPaths::decode)
     }
 
+    /** Cambios. Llamar fuera del hilo principal. */
+    fun mkdir(parent: File, name: String) = call { it.mkdir(parent.path, name) }
+    fun rename(file: File, name: String) = call { it.rename(file.path, name) }
+    fun delete(file: File, backup: Boolean) = call { it.remove(file.path, backup) }
+    fun transfer(source: File, folder: File, move: Boolean) = call { it.transfer(source.path, folder.path, move) }
+
+    /** `source` lo abre la app; el servicio solo recibe el descriptor. */
+    fun write(target: File, source: ParcelFileDescriptor, backup: Boolean) = call { files ->
+        source.use { files.write(target.path, it, backup) }
+    }
+
+    private fun call(block: (IRestrictedFiles) -> Unit): Result<Unit> = runCatching {
+        block(checkNotNull(service) { "Shizuku no está conectado" })
+    }
+
     /** Copia el archivo a la caché para verlo. El original no se toca. Llamar fuera del hilo principal. */
     fun copyForViewing(file: File): Result<File> = runCatching {
         val files = checkNotNull(service) { "Shizuku no está conectado" }
@@ -93,7 +108,7 @@ class ShizukuAccess(private val context: Context) {
 
     private companion object {
         const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
-        const val SERVICE_VERSION = 1
+        const val SERVICE_VERSION = 2
         const val PAGE = 500
     }
 }
